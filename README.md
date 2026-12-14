@@ -1,4 +1,4 @@
-# Tụi mình chia tiền
+# Chia tiền
 
 Web app một trang để nhóm đi du lịch ghi khoản chi và chia tiền sau chuyến đi.
 
