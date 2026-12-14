@@ -147,6 +147,7 @@ textarea.inp{resize:vertical;min-height:90px;font-size:13px;font-family:ui-monos
   </div>
 </nav>
 <div class="toast" id="toast" role="status" hidden></div>
+<input type="file" id="import-file" hidden>
 
 <script>
 (function(){
@@ -635,14 +636,49 @@ function viewSettings(){
   var reset=el('button',{class:'btn',type:'button',text:'Xoá hết, làm lại từ đầu'});
   arm(reset,'Bấm lần nữa để xoá hết',function(){state=emptyState();commit();toast('Đã xoá sạch');});
   root.append(el('section',{class:'card pad form'},el('h2',{class:'h2',text:'Dữ liệu'}),
-    el('p',{class:'muted',text:'Mọi thứ lưu ngay trên máy này, không cần tài khoản. Muốn cả nhóm cùng xem, dùng nút Chia sẻ để gửi mã chuyến đi.'}),
-    el('div',{class:'row wrapx'},el('button',{class:'btn yellow',type:'button',text:'Mã chia sẻ',onclick:openShare}),reset)));
+    el('p',{class:'muted',text:'Mọi thứ lưu ngay trong trình duyệt của máy này, không cần tài khoản. Xuất file .ntk để sao lưu hoặc chuyển sang điện thoại khác, rồi nhập lại ở máy mới.'}),
+    fileButtons(),
+    el('div',{class:'row wrapx'},el('button',{class:'btn',type:'button',text:'Mã chia sẻ',onclick:openShare}),reset)));
   return root;
 }
 
 /* ---------- Chia sẻ mã ---------- */
 function encodeState(){return btoa(unescape(encodeURIComponent(JSON.stringify(state))))}
 function decodeCode(s){return JSON.parse(decodeURIComponent(escape(atob(s.replace(/\s+/g,'')))))}
+/* ---------- File .ntk ---------- */
+function slug(t){return String(t).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/gi,'d').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,30)||'chuyen-di'}
+function exportFile(){
+  if(window.claude&&typeof window.claude.use==='function'){
+    openModal('Xuất file .ntk',el('div',{class:'form'},
+      el('p',{text:'Khung xem trước trong Claude không cho tải file .ntk. Mở bản chạy riêng của trang (GitHub Pages hoặc file index.html trong trình duyệt) để xuất file.'}),
+      el('p',{class:'muted',text:'Trong lúc này, dùng Mã chia sẻ để chuyển dữ liệu sang máy khác.'}),
+      el('button',{class:'btn pink',type:'button',text:'Mở Mã chia sẻ',onclick:openShare})));
+    return;
+  }
+  var pack={app:'chia-tien',format:'ntk',version:1,exportedAt:new Date().toISOString(),data:Object.assign({},state,{sample:false})};
+  var name='chia-tien-'+slug(state.trip.name)+'-'+todayISO().replace(/-/g,'')+'.ntk';
+  var url=URL.createObjectURL(new Blob([JSON.stringify(pack)],{type:'application/octet-stream'}));
+  var a=el('a',{href:url,download:name});document.body.append(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url)},5000);
+  toast('Đang tải file '+name);
+}
+function importFile(){document.getElementById('import-file').click()}
+function confirmImport(next){
+  var total=next.expenses.reduce(function(a,e){return a+e.amount},0);
+  var hasData=!state.sample&&(state.expenses.length>0||state.members.length>0);
+  var ok=el('button',{class:'btn pink grow',type:'button',text:'Thay bằng chuyến này',onclick:function(){
+    state=next;state.sample=false;closeModal();commit();toast('Đã nhập chuyến '+state.trip.name);go('tong-quan');
+  }});
+  openModal('Nhập file chuyến đi',el('div',{class:'form'},
+    el('div',{class:'card pad',style:'box-shadow:3px 3px 0 var(--sh)'},el('div',{class:'name',text:next.trip.name}),el('div',{class:'small muted num',text:next.members.length+' người · '+next.expenses.length+' khoản chi · '+fmt(total)})),
+    el('p',{class:'muted',text:'Nhập sẽ thay toàn bộ dữ liệu đang có trên máy này.'+(hasData?' Nếu cần giữ lại, hãy xuất file sao lưu trước.':'')}),
+    el('div',{class:'row wrapx'},ok,el('button',{class:'btn',type:'button',text:'Huỷ',onclick:closeModal}))));
+}
+function fileButtons(){
+  return el('div',{class:'row wrapx'},
+    el('button',{class:'btn yellow',type:'button',text:'Xuất file .ntk',onclick:exportFile}),
+    el('button',{class:'btn',type:'button',text:'Nhập file .ntk',onclick:importFile}));
+}
 function openShare(){
   var out=el('textarea',{class:'inp',readonly:true,rows:'4','aria-label':'Mã chuyến đi'});out.value=encodeState();
   out.addEventListener('focus',function(){out.select()});
@@ -655,7 +691,12 @@ function openShare(){
     if(!s){err.textContent='Mã không đúng hoặc bị cắt mất một đoạn. Copy lại cả mã nhé.';return}
     state=s;state.sample=false;closeModal();commit();toast('Đã nhập chuyến '+state.trip.name);
   });
-  openModal('Chia sẻ chuyến đi',el('div',{class:'form'},
+  openModal('Lưu và chia sẻ',el('div',{class:'form'},
+    el('div',{class:'lbl',text:'FILE .NTK'}),
+    el('p',{class:'muted',text:'Lưu lại hoặc chuyển sang điện thoại khác: xuất file ở máy cũ, gửi file qua Zalo hay AirDrop, rồi nhập ở máy mới.'}),
+    fileButtons(),
+    el('div',{style:'border-top:2px solid var(--line)'}),
+    el('div',{class:'lbl',text:'MÃ CHUYẾN ĐI'}),
     el('p',{class:'muted',text:'Copy mã này gửi vào nhóm chat. Bạn bè dán vào ô bên dưới trên máy họ để xem cùng dữ liệu. Mỗi máy lưu riêng, ai sửa thì gửi mã mới.'}),
     out,el('button',{class:'btn pink',type:'button',text:'Copy mã',onclick:function(){copyText(out.value,'Đã copy mã chuyến đi')}}),
     el('div',{style:'border-top:2px solid var(--line)'}),
@@ -677,6 +718,22 @@ function render(){
 document.getElementById('fab').addEventListener('click',function(){openExpenseForm()});
 document.getElementById('share-btn').addEventListener('click',openShare);
 window.addEventListener('hashchange',function(){closeModal();readHash();render();window.scrollTo(0,0)});
+var fileInput=document.getElementById('import-file');
+fileInput.addEventListener('change',function(){
+  var file=fileInput.files&&fileInput.files[0];
+  if(!file)return;
+  if(file.size>5*1024*1024){fileInput.value='';toast('File quá lớn, đây không phải file chuyến đi');return}
+  var r=new FileReader();
+  r.onload=function(){
+    fileInput.value='';
+    var next=null;
+    try{var o=JSON.parse(String(r.result));if(o&&typeof o==='object'&&o.data&&typeof o.data==='object')o=o.data;next=sanitize(o)}catch(e){next=null}
+    if(!next){toast('Không đọc được file. Chọn đúng file .ntk của chuyến đi nhé');return}
+    confirmImport(next);
+  };
+  r.onerror=function(){fileInput.value='';toast('Không đọc được file')};
+  r.readAsText(file);
+});
 readHash();render();
 })();
 </script>
