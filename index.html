@@ -180,14 +180,16 @@ function dayLabel(iso){
 }
 function shortDate(iso){var p=iso.split('-');return p[2]+'/'+p[1]}
 function parseMoney(s){
-  s=String(s==null?'':s).toLowerCase().replace(/\s+/g,'').replace(/vnđ|vnd|đ|₫/g,'');
+  /* Mặc định tính theo nghìn đồng: 1000 = 1.000.000 đ. Thêm "đ" phía sau để nhập số tiền nguyên. */
+  s=String(s==null?'':s).toLowerCase().replace(/\s+/g,'');
   if(!s)return 0;
-  var m=s.match(/^(\d+)(?:tr|triệu|m)(\d+)?$/),v=0;
-  if(m){v=Math.round((+m[1]+(m[2]?parseFloat('0.'+m[2]):0))*1e6)}
-  else if((m=s.match(/^(\d+(?:[.,]\d+)?)(?:k|nghìn|ngàn|n)$/))){v=Math.round(parseFloat(m[1].replace(',','.'))*1000)}
-  else if(/^\d+$/.test(s)||/^\d{1,3}([.,]\d{3})+$/.test(s)){v=parseInt(s.replace(/[.,]/g,''),10)}
+  var m,v=0;
+  if((m=s.match(/^(\d+(?:[.,]\d{3})*)(?:vnđ|vnd|đ|₫|d)$/))){v=parseInt(m[1].replace(/[.,]/g,''),10)}
+  else if((m=s.match(/^(\d+)(?:tr|triệu|m)(\d+)?$/))){v=Math.round((+m[1]+(m[2]?parseFloat('0.'+m[2]):0))*1e6)}
+  else if((m=s.match(/^(\d+(?:[.,]\d+)?)(?:k|nghìn|ngàn|n)?$/))){v=Math.round(parseFloat(m[1].replace(',','.'))*1000)}
   return v>0&&v<1e11?v:0;
 }
+function toUnit(n){return String(+(n/1000).toFixed(3))}
 function catOf(id){for(var i=0;i<CATS.length;i++)if(CATS[i].id===id)return CATS[i];return CATS[CATS.length-1]}
 function el(tag,props){
   var n=document.createElement(tag);
@@ -414,7 +416,7 @@ function viewExpenses(){
   var root=el('div',{class:'stack-v'});
   root.append(el('div',{class:'row between'},el('h1',{class:'h1',style:'font-size:30px',text:'Các khoản chi'}),el('button',{class:'btn pink',type:'button',text:'+ Thêm',onclick:function(){openExpenseForm()}})));
   if(!state.expenses.length){
-    root.append(el('div',{class:'card empty'},el('p',{class:'name',text:'Chưa có khoản chi nào'}),el('p',{class:'muted',text:'Bấm nút + để ghi khoản đầu tiên. Gõ 150k hay 1tr2 đều được.'})));
+    root.append(el('div',{class:'card empty'},el('p',{class:'name',text:'Chưa có khoản chi nào'}),el('p',{class:'muted',text:'Bấm nút + để ghi khoản đầu tiên. Gõ 150 là 150.000 đ, gõ 1tr2 là 1.200.000 đ.'})));
     return root;
   }
   var items=state.expenses.map(function(e,i){return {e:e,i:i}});
@@ -438,14 +440,14 @@ function openExpenseForm(exp){
   var f={cat:exp?exp.cat:'an',payer:exp?exp.payer:state.members[0].id,date:exp?exp.date:todayISO(),mode:exp?exp.mode:'equal',
     parts:{},custom:{}};
   state.members.forEach(function(m){f.parts[m.id]=exp?(m.id in exp.shares):true});
-  if(exp&&exp.mode==='custom')Object.keys(exp.shares).forEach(function(k){f.custom[k]=String(exp.shares[k])});
+  if(exp&&exp.mode==='custom')Object.keys(exp.shares).forEach(function(k){f.custom[k]=toUnit(exp.shares[k])});
 
   var titleEl=el('input',{id:'exp-title',class:'inp',type:'text',maxlength:'80',placeholder:'VD: Lẩu gà lá é',autocomplete:'off'});
   titleEl.value=exp?exp.title:'';
-  var amountEl=el('input',{id:'exp-amount',class:'inp',type:'text',placeholder:'VD: 150000, 150k hoặc 1tr2',autocomplete:'off'});
-  amountEl.value=exp?String(exp.amount):'';
+  var amountEl=el('input',{id:'exp-amount',class:'inp',type:'text',placeholder:'VD: 150 là 150.000 đ',autocomplete:'off'});
+  amountEl.value=exp?toUnit(exp.amount):'';
   var hint=el('div',{class:'hint'});
-  function updHint(){var v=parseMoney(amountEl.value);hint.textContent=!amountEl.value.trim()?'Gõ 150000, 150k hoặc 1tr2':v>0?'= '+fmt(v):'Chưa hiểu số tiền này'}
+  function updHint(){var v=parseMoney(amountEl.value);hint.textContent=!amountEl.value.trim()?'Tính theo nghìn đồng: gõ 150 là 150.000 đ':v>0?'= '+fmt(v):'Chưa hiểu số tiền này'}
   var dateEl=el('input',{id:'exp-date',class:'inp',type:'date'});dateEl.value=f.date;
   dateEl.addEventListener('change',function(){if(dateEl.value)f.date=dateEl.value});
 
@@ -467,7 +469,7 @@ function openExpenseForm(exp){
       el('button',{type:'button',class:f.mode==='equal'?'on':'',text:'Chia đều',onclick:function(){f.mode='equal';renderSplit()}}),
       el('button',{type:'button',class:f.mode==='custom'?'on':'',text:'Tự nhập số tiền',onclick:function(){
         f.mode='custom';
-        if(!Object.keys(f.custom).length&&amt>0&&partIds().length){var sh=equalShares(amt,partIds());Object.keys(sh).forEach(function(k){f.custom[k]=String(sh[k])})}
+        if(!Object.keys(f.custom).length&&amt>0&&partIds().length){var sh=equalShares(amt,partIds());Object.keys(sh).forEach(function(k){f.custom[k]=toUnit(sh[k])})}
         renderSplit()}}));
     splitBox.append(seg);
     if(f.mode==='equal'){
@@ -481,6 +483,7 @@ function openExpenseForm(exp){
         el('span',{class:'small muted num',text:partIds().length&&amt>0?'Mỗi người khoảng '+fmt(amt/partIds().length):(partIds().length?'':'Chọn ít nhất 1 người')}),
         el('button',{type:'button',class:'linkbtn small',text:allOn?'Bỏ chọn hết':'Chọn cả nhóm',onclick:function(){state.members.forEach(function(m){f.parts[m.id]=!allOn});renderSplit()}})));
     }else{
+      splitBox.append(el('p',{class:'small muted',text:'Nhập theo nghìn đồng, ví dụ 350 là 350.000 đ.'}));
       var diff=el('div',{class:'small',style:'font-weight:700'});
       function upDiff(){
         var sum=0;state.members.forEach(function(m){sum+=parseMoney(f.custom[m.id])});
@@ -495,7 +498,7 @@ function openExpenseForm(exp){
       });
       splitBox.append(el('div',{class:'row between wrapx'},diff,el('button',{type:'button',class:'linkbtn small',text:'Điền nhanh: chia đều',onclick:function(){
         var ids=partIds().length?partIds():state.members.map(function(m){return m.id});
-        if(amt>0){f.custom={};var sh=equalShares(amt,ids);Object.keys(sh).forEach(function(k){f.custom[k]=String(sh[k])});renderSplit()}}})));
+        if(amt>0){f.custom={};var sh=equalShares(amt,ids);Object.keys(sh).forEach(function(k){f.custom[k]=toUnit(sh[k])});renderSplit()}}})));
       upDiff();
     }
   }
@@ -527,7 +530,7 @@ function openExpenseForm(exp){
   }
   var body=el('div',{class:'form'},
     el('div',null,el('label',{class:'lbl',for:'exp-title',text:'TÊN KHOẢN CHI'}),titleEl),
-    el('div',null,el('label',{class:'lbl',for:'exp-amount',text:'SỐ TIỀN (ĐỒNG)'}),amountEl,hint),
+    el('div',null,el('label',{class:'lbl',for:'exp-amount',text:'SỐ TIỀN (NGHÌN ĐỒNG)'}),amountEl,hint),
     el('div',null,el('div',{class:'lbl',text:'DANH MỤC'}),catBox),
     el('div',null,el('div',{class:'lbl',text:'AI TRẢ TIỀN?'}),payBox),
     el('div',null,el('label',{class:'lbl',for:'exp-date',text:'NGÀY'}),dateEl),
@@ -590,13 +593,13 @@ function viewSettings(){
   var nameEl=el('input',{id:'trip-name',class:'inp',type:'text',maxlength:'40'});nameEl.value=state.trip.name;
   nameEl.addEventListener('change',function(){state.trip.name=nameEl.value.trim()||'Chuyến đi mới';persist();toast('Đã lưu tên chuyến')});
   var budEl=el('input',{id:'trip-budget',class:'inp',type:'text',placeholder:'Bỏ trống nếu không đặt ngân sách',autocomplete:'off'});
-  budEl.value=state.trip.budget?String(state.trip.budget):'';
-  var bh=el('div',{class:'hint',text:state.trip.budget?'= '+fmt(state.trip.budget):'VD: 5000000 hoặc 5tr'});
-  budEl.addEventListener('input',function(){var v=parseMoney(budEl.value);bh.textContent=!budEl.value.trim()?'VD: 5000000 hoặc 5tr':v>0?'= '+fmt(v):'Chưa hiểu số tiền này'});
+  budEl.value=state.trip.budget?toUnit(state.trip.budget):'';
+  var bh=el('div',{class:'hint',text:state.trip.budget?'= '+fmt(state.trip.budget):'Tính theo nghìn đồng: gõ 5000 là 5.000.000 đ'});
+  budEl.addEventListener('input',function(){var v=parseMoney(budEl.value);bh.textContent=!budEl.value.trim()?'Tính theo nghìn đồng: gõ 5000 là 5.000.000 đ':v>0?'= '+fmt(v):'Chưa hiểu số tiền này'});
   budEl.addEventListener('change',function(){state.trip.budget=parseMoney(budEl.value);commit();toast('Đã lưu ngân sách')});
   root.append(el('section',{class:'card pad form'},el('h2',{class:'h2',text:'Chuyến đi'}),
     el('div',null,el('label',{class:'lbl',for:'trip-name',text:'TÊN CHUYẾN'}),nameEl),
-    el('div',null,el('label',{class:'lbl',for:'trip-budget',text:'NGÂN SÁCH CẢ NHÓM'}),budEl,bh)));
+    el('div',null,el('label',{class:'lbl',for:'trip-budget',text:'NGÂN SÁCH CẢ NHÓM (NGHÌN ĐỒNG)'}),budEl,bh)));
   /* thành viên */
   var mem=el('section',{class:'card pad form'},el('h2',{class:'h2',text:'Thành viên ('+state.members.length+')'}));
   if(state.members.length){
