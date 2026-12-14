@@ -120,8 +120,9 @@ textarea.inp{resize:vertical;min-height:90px;font-size:13px;font-family:ui-monos
 .err{color:var(--bad);font-weight:700;min-height:1.3em}
 .ok{color:var(--good);font-weight:700}
 .overlay{position:fixed;inset:0;z-index:40;background:rgba(14,14,14,.6);display:flex;align-items:flex-end;justify-content:center;padding:env(safe-area-inset-top,0px) max(0px,env(safe-area-inset-right,0px)) 0 max(0px,env(safe-area-inset-left,0px))}
-.sheet{width:100%;max-width:560px;max-height:94dvh;max-height:94vh;overflow:auto;overscroll-behavior:contain;border-radius:22px 22px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:16px;box-shadow:none}
-.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.sheet{width:100%;max-width:560px;max-height:88vh;max-height:88dvh;overflow:hidden;border-radius:22px 22px 0 0;padding:0;display:flex;flex-direction:column;box-shadow:none}
+.sheet-head{flex:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:var(--b) solid var(--line)}
+.sheet-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px))}
 @media (min-width:640px){.overlay{align-items:center;padding:16px}.sheet{border-radius:22px;box-shadow:6px 6px 0 var(--sh)}}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(108px + env(safe-area-inset-bottom,0px));z-index:50;background:var(--ink);color:var(--bg);font-weight:700;padding:10px 16px;border-radius:12px;max-width:calc(100vw - 32px);text-align:center}
 .toast[hidden]{display:none}
@@ -322,7 +323,7 @@ function openModal(title,body){
   var ov=el('div',{class:'overlay',onclick:function(e){if(e.target===ov)closeModal()}});
   var sheet=el('div',{class:'sheet card',role:'dialog','aria-modal':'true','aria-label':title},
     el('div',{class:'sheet-head'},el('h2',{class:'h2',text:title}),el('button',{class:'btn sm',type:'button',text:'Đóng',onclick:closeModal})),
-    body);
+    el('div',{class:'sheet-body'},body));
   ov.append(sheet);document.body.append(ov);modalEl=ov;
   var first=sheet.querySelector('input,textarea');if(first&&!/Mobi|Android/i.test(navigator.userAgent))first.focus();
 }
