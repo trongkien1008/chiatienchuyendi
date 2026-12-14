@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>body{margin:0}[hidden]{display:none!important}</style>
+<title>Tụi mình chia tiền</title>
+<meta name="claude:search" content="Web app chia tiền cho nhóm đi du lịch bằng tiếng Việt. Thêm thành viên, ghi từng khoản chi, chọn ai trả và chia cho những ai, rồi xem số dư từng người và gợi ý ai chuyển cho ai ít lần nhất. Giao diện neo-brutalist hồng vàng kem, giống Splitwise.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800;900&display=swap">
+<style>
+/* Concept: mobile-first, bảng điều khiển neo-brutalist. Viền dày, bóng cứng, hồng + vàng trên nền kem. Thanh điều hướng dưới có nút "+" nổi. */
+:root{
+  --bg:#FFF1DC; --card:#FFFFFF; --soft:#FFE6C7; --ink:#0E0E0E; --muted:#5E5547;
+  --line:#0E0E0E; --sh:#0E0E0E; --pink:#FF5C8A; --pink-track:#FFE3EC; --yellow:#FFD23F;
+  --good:#0B7F4E; --bad:#CF1F4B; --fix:#0E0E0E; --focus:#FF5C8A;
+  --font:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --b:3px; --r:18px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#1B1420; --card:#2A2031; --soft:#3A2D42; --ink:#FFF1DC; --muted:#BFB0C2;
+    --line:#F3E7D3; --sh:#000000; --good:#5FE3A1; --bad:#FF7F9F; --focus:#FFD23F; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#1B1420; --card:#2A2031; --soft:#3A2D42; --ink:#FFF1DC; --muted:#BFB0C2;
+  --line:#F3E7D3; --sh:#000000; --good:#5FE3A1; --bad:#FF7F9F; --focus:#FFD23F; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--font); font-size:15px; line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:14px 140px;
+}
+.wrap{max-width:640px;margin:0 auto;min-width:0}
+button,input,textarea,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:26px;letter-spacing:-.03em}
+.brand .dot{color:var(--pink)}
+.logo{width:46px;height:46px;border-radius:14px;background:var(--pink);border:var(--b) solid var(--line);box-shadow:3px 3px 0 var(--sh);display:grid;place-items:center;color:var(--fix);font-weight:900;font-size:20px;letter-spacing:-.05em}
+.stack-v{display:flex;flex-direction:column;gap:18px;min-width:0}
+.tag{align-self:flex-start;background:var(--yellow);color:var(--fix);border:var(--b) solid var(--fix);padding:6px 12px;font-weight:800;font-size:12px;letter-spacing:.14em}
+.h1{font-size:clamp(30px,8.5vw,44px);line-height:1.08;font-weight:900;letter-spacing:-.035em;text-wrap:balance}
+.sub{color:var(--muted);font-size:16px}
+.h2{font-size:22px;font-weight:800;letter-spacing:-.02em}
+.card{background:var(--card);border:var(--b) solid var(--line);border-radius:var(--r);box-shadow:5px 5px 0 var(--sh);min-width:0}
+.pad{padding:16px}
+.btn{border:var(--b) solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-weight:800;padding:10px 16px;box-shadow:3px 3px 0 var(--sh);cursor:pointer;transition:transform .08s,box-shadow .08s;min-height:44px}
+.btn:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--sh)}
+.btn.pink{background:var(--pink);color:var(--fix);border-color:var(--fix)}
+.btn.yellow{background:var(--yellow);color:var(--fix);border-color:var(--fix)}
+.btn.sm{padding:6px 12px;min-height:36px;font-size:13px;box-shadow:2px 2px 0 var(--sh)}
+.btn.armed{background:var(--bad);color:#fff;border-color:var(--line)}
+.linkbtn{background:none;border:0;border-bottom:3px solid var(--line);padding:0 0 1px;font-weight:800;cursor:pointer;color:var(--ink)}
+.row{display:flex;align-items:center;gap:12px;min-width:0}
+.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.wrapx{flex-wrap:wrap}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.num{font-variant-numeric:tabular-nums}
+.avatar{flex:none;width:44px;height:44px;border-radius:50%;border:var(--b) solid var(--line);display:grid;place-items:center;font-weight:900;color:var(--fix);font-size:18px}
+.avatar.s{width:36px;height:36px;font-size:15px}
+.stack .avatar+.avatar{margin-left:-10px}
+.hero{position:relative;overflow:hidden;background:var(--pink);color:var(--fix);border-color:var(--fix);box-shadow:6px 6px 0 var(--sh);padding:22px 20px;display:flex;flex-direction:column;gap:14px}
+.hero .eyebrow{font-weight:800;font-size:12px;letter-spacing:.16em;text-transform:uppercase;max-width:62%}
+.hero .trip{font-weight:900;font-size:clamp(24px,7vw,32px);line-height:1.1;letter-spacing:-.03em;max-width:70%;overflow-wrap:anywhere}
+.hero .blob{position:absolute;right:14px;top:14px;width:92px;height:92px}
+.hero .total{font-weight:900;font-size:clamp(36px,11vw,54px);letter-spacing:-.04em;line-height:1}
+.bar{height:16px;border-radius:99px;border:var(--b) solid var(--fix);background:var(--pink-track);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--fix);border-radius:99px 0 0 99px}
+.hero .btn{background:#fff;color:var(--fix);border-color:var(--fix);box-shadow:3px 3px 0 var(--fix)}
+.hero .avatar{border-color:var(--fix)}
+.list{display:flex;flex-direction:column}
+.list>*+*{border-top:2px solid var(--line)}
+.item{display:flex;align-items:center;gap:12px;padding:14px 16px;min-width:0;width:100%;text-align:left;background:none;border:0;cursor:default}
+button.item{cursor:pointer}
+.amt{font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.amt.good{color:var(--good)} .amt.bad{color:var(--bad)}
+.name{font-weight:800;overflow-wrap:anywhere}
+.chip{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.04em;padding:2px 9px;border:2px solid var(--fix);border-radius:99px;color:var(--fix);white-space:nowrap}
+.dayh{font-weight:800;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:6px 2px -6px}
+.notice{background:var(--yellow);color:var(--fix);border-color:var(--fix);box-shadow:4px 4px 0 var(--sh);padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.notice p{flex:1;min-width:200px;font-weight:600}
+.empty{padding:22px 16px;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center}
+.catbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center}
+.catbar .track{grid-column:1/-1;height:14px;border:2px solid var(--line);border-radius:99px;overflow:hidden;background:var(--soft)}
+.catbar .track i{display:block;height:100%}
+.transfer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 16px}
+.arrow{font-weight:900;font-size:20px}
+/* nav */
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:var(--b) solid var(--line);padding:8px max(16px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.nav-in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr 84px 1fr 1fr;align-items:end;gap:2px}
+.tab{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-weight:700;font-size:11.5px;color:var(--ink);cursor:pointer;padding:2px 0;min-width:0}
+.tab .ic{width:44px;height:44px;border-radius:12px;border:var(--b) solid transparent;display:grid;place-items:center}
+.tab.on .ic{background:var(--yellow);border-color:var(--fix);color:var(--fix)}
+.tab span.t{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fab{justify-self:center;width:66px;height:62px;margin-top:-34px;border-radius:20px;background:var(--pink);color:var(--fix);border:var(--b) solid var(--fix);box-shadow:4px 4px 0 var(--sh);display:grid;place-items:center;cursor:pointer;transition:transform .08s,box-shadow .08s}
+.fab:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--sh)}
+/* forms */
+.inp{width:100%;border:var(--b) solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:11px 13px;font-size:16px;min-height:46px}
+textarea.inp{resize:vertical;min-height:90px;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.lbl{display:block;font-weight:800;font-size:13px;letter-spacing:.04em;margin-bottom:6px}
+.hint{font-size:13px;color:var(--muted);margin-top:5px;min-height:1.3em}
+.form{display:flex;flex-direction:column;gap:16px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{border:var(--b) solid var(--line);border-radius:99px;background:var(--card);color:var(--ink);font-weight:700;padding:6px 13px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:40px}
+.opt.on{background:var(--yellow);color:var(--fix);border-color:var(--fix);font-weight:800}
+.opt .avatar{width:26px;height:26px;font-size:12px;border-width:2px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:var(--b) solid var(--line);border-radius:14px;overflow:hidden}
+.seg button{border:0;background:var(--card);padding:10px;font-weight:800;cursor:pointer;min-height:44px}
+.seg button+button{border-left:var(--b) solid var(--line)}
+.seg button.on{background:var(--pink);color:var(--fix)}
+.crow{display:flex;align-items:center;gap:10px}
+.crow .inp{max-width:160px;text-align:right}
+.err{color:var(--bad);font-weight:700;min-height:1.3em}
+.ok{color:var(--good);font-weight:700}
+.overlay{position:fixed;inset:0;z-index:40;background:rgba(14,14,14,.6);display:flex;align-items:flex-end;justify-content:center;padding:env(safe-area-inset-top,0px) max(0px,env(safe-area-inset-right,0px)) 0 max(0px,env(safe-area-inset-left,0px))}
+.sheet{width:100%;max-width:560px;max-height:94dvh;max-height:94vh;overflow:auto;overscroll-behavior:contain;border-radius:22px 22px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:16px;box-shadow:none}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+@media (min-width:640px){.overlay{align-items:center;padding:16px}.sheet{border-radius:22px;box-shadow:6px 6px 0 var(--sh)}}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(108px + env(safe-area-inset-bottom,0px));z-index:50;background:var(--ink);color:var(--bg);font-weight:700;padding:10px 16px;border-radius:12px;max-width:calc(100vw - 32px);text-align:center}
+.toast[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.btn,.fab{transition:none}}
+</style>
+
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand"><div class="logo" aria-hidden="true">tm</div><span>tụi mình<span class="dot">.</span></span></div>
+    <button class="btn sm" id="share-btn" type="button">Chia sẻ</button>
+  </header>
+  <main id="view"></main>
+</div>
+
+<nav class="nav" aria-label="Điều hướng chính">
+  <div class="nav-in">
+    <button class="tab" type="button" data-tab="tong-quan"><span class="ic" data-ic="home"></span><span class="t">Trang chủ</span></button>
+    <button class="tab" type="button" data-tab="khoan-chi"><span class="ic" data-ic="list"></span><span class="t">Khoản chi</span></button>
+    <button class="fab" type="button" id="fab" aria-label="Thêm khoản chi"><span data-ic="plus"></span></button>
+    <button class="tab" type="button" data-tab="chia-tien"><span class="ic" data-ic="swap"></span><span class="t">Chia tiền</span></button>
+    <button class="tab" type="button" data-tab="cai-dat"><span class="ic" data-ic="gear"></span><span class="t">Cài đặt</span></button>
+  </div>
+</nav>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(function(){
+'use strict';
+var KEY='tuiminh.v1';
+var TABS=['tong-quan','khoan-chi','chia-tien','cai-dat'];
+var PALETTE=['#8FD3FF','#FFD23F','#C3B1FF','#7BE0A6','#FFA76B','#FF9DBD','#9BE7E2','#E6D36B'];
+var CATS=[
+  {id:'an',name:'Ăn uống',c:'#FFB199'},{id:'o',name:'Chỗ ở',c:'#8FD3FF'},{id:'di',name:'Di chuyển',c:'#7BE0A6'},
+  {id:'vui',name:'Vui chơi',c:'#FFD23F'},{id:'cf',name:'Cà phê',c:'#C3B1FF'},{id:'mua',name:'Mua sắm',c:'#FF9DBD'},{id:'khac',name:'Khác',c:'#D9D2C3'}
+];
+var ICONS={
+  home:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>',
+  list:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>',
+  swap:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-4-4"/><path d="M20 16H5l4 4"/></svg>',
+  gear:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>',
+  plus:'<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg>'
+};
+var BLOB='<svg viewBox="0 0 100 100" width="92" height="92" aria-hidden="true"><path d="M50 4c20-2 42 10 45 32 3 22-8 50-34 58C37 101 8 86 5 58 2 30 24 6 50 4z" fill="#FFD23F" stroke="#0E0E0E" stroke-width="4"/><g stroke="#0E0E0E" stroke-width="4" stroke-linecap="round"><path d="M50 26v48M26 50h48M33 33l34 34M67 33L33 67"/></g></svg>';
+
+/* ---------- tiện ích ---------- */
+function uid(){return Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-3)}
+function pad2(n){return String(n).padStart(2,'0')}
+function isoOf(d){return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())}
+function todayISO(){return isoOf(new Date())}
+function fmt(n){return new Intl.NumberFormat('vi-VN').format(Math.round(n))+' đ'}
+function fmtSigned(n){return (n>0?'+':n<0?'−':'')+fmt(Math.abs(n))}
+function dayLabel(iso){
+  var p=iso.split('-').map(Number),dt=new Date(p[0],p[1]-1,p[2]);
+  var w=['Chủ nhật','Thứ hai','Thứ ba','Thứ tư','Thứ năm','Thứ sáu','Thứ bảy'][dt.getDay()];
+  return w+', '+pad2(p[2])+'/'+pad2(p[1]);
+}
+function shortDate(iso){var p=iso.split('-');return p[2]+'/'+p[1]}
+function parseMoney(s){
+  s=String(s==null?'':s).toLowerCase().replace(/\s+/g,'').replace(/vnđ|vnd|đ|₫/g,'');
+  if(!s)return 0;
+  var m=s.match(/^(\d+)(?:tr|triệu|m)(\d+)?$/),v=0;
+  if(m){v=Math.round((+m[1]+(m[2]?parseFloat('0.'+m[2]):0))*1e6)}
+  else if((m=s.match(/^(\d+(?:[.,]\d+)?)(?:k|nghìn|ngàn|n)$/))){v=Math.round(parseFloat(m[1].replace(',','.'))*1000)}
+  else if(/^\d+$/.test(s)||/^\d{1,3}([.,]\d{3})+$/.test(s)){v=parseInt(s.replace(/[.,]/g,''),10)}
+  return v>0&&v<1e11?v:0;
+}
+function catOf(id){for(var i=0;i<CATS.length;i++)if(CATS[i].id===id)return CATS[i];return CATS[CATS.length-1]}
+function el(tag,props){
+  var n=document.createElement(tag);
+  if(props)for(var k in props){
+    var v=props[k];if(v==null||v===false)continue;
+    if(k==='class')n.className=v;
+    else if(k==='text')n.textContent=v;
+    else if(k==='html')n.innerHTML=v;
+    else if(k.indexOf('on')===0)n.addEventListener(k.slice(2),v);
+    else n.setAttribute(k,v===true?'':v);
+  }
+  for(var i=2;i<arguments.length;i++){
+    var kids=[].concat(arguments[i]);
+    for(var j=0;j<kids.length;j++){if(kids[j]!=null&&kids[j]!==false)n.append(kids[j])}
+  }
+  return n;
+}
+function memberById(id){for(var i=0;i<state.members.length;i++)if(state.members[i].id===id)return state.members[i];return null}
+function nameOf(id){var m=memberById(id);return m?m.name:'?'}
+function avatar(m,small){
+  var a=el('span',{class:'avatar'+(small?' s':''),'aria-hidden':'true',text:Array.from(m.name)[0].toUpperCase()});
+  a.style.background=PALETTE[m.color%PALETTE.length];return a;
+}
+function catChip(id){var c=catOf(id),s=el('span',{class:'chip',text:c.name});s.style.background=c.c;return s}
+function equalShares(amount,ids){
+  var n=ids.length,base=Math.floor(amount/n),rem=amount-base*n,out={};
+  ids.forEach(function(id,i){out[id]=base+(i<rem?1:0)});return out;
+}
+function arm(btn,label,fn){
+  var armed=false,t,orig=btn.textContent;
+  btn.addEventListener('click',function(){
+    if(!armed){armed=true;btn.textContent=label;btn.classList.add('armed');
+      t=setTimeout(function(){armed=false;btn.textContent=orig;btn.classList.remove('armed')},3500)}
+    else{clearTimeout(t);fn()}
+  });
+}
+
+/* ---------- dữ liệu ---------- */
+function emptyState(){return {v:1,trip:{name:'Chuyến đi mới',budget:0},members:[],expenses:[],payments:[],sample:false}}
+function sampleState(){
+  var d=function(off){var x=new Date();x.setDate(x.getDate()+off);return isoOf(x)};
+  var M=[{id:'m1',name:'Minh',color:0},{id:'m2',name:'Lan',color:1},{id:'m3',name:'Hùng',color:2},{id:'m4',name:'Vy',color:3}];
+  var all=['m1','m2','m3','m4'];
+  function ex(title,amount,cat,payer,date,ids){return {id:uid(),title:title,amount:amount,cat:cat,payer:payer,date:date,mode:'equal',shares:equalShares(amount,ids)}}
+  return {v:1,trip:{name:'Đà Lạt',budget:5000000},members:M,payments:[],sample:true,expenses:[
+    ex('Thuê homestay 2 đêm',1400000,'o','m1',d(-2),all),
+    ex('Lẩu gà lá é',620000,'an','m2',d(-2),all),
+    ex('Vé tham quan',480000,'vui','m3',d(-1),['m1','m2','m3']),
+    ex('Xăng xe',350000,'di','m1',d(-1),all),
+    ex('Cà phê view đồi',245000,'cf','m4',d(0),all),
+    ex('Ăn vặt chợ đêm',600000,'an','m1',d(0),all)
+  ]};
+}
+function str(v,max){return typeof v==='string'?v.slice(0,max):''}
+function num(v){var n=Number(v);return isFinite(n)&&n>=0&&n<1e11?Math.round(n):0}
+function okId(s){return /^[A-Za-z0-9_-]{1,40}$/.test(s)&&s!=='__proto__'&&s!=='constructor'&&s!=='prototype'}
+function sanitize(o){
+  if(!o||typeof o!=='object'||!Array.isArray(o.members))return null;
+  var members=[],ids={},i;
+  for(i=0;i<Math.min(o.members.length,40);i++){
+    var m=o.members[i]||{},id=str(m.id,40),name=str(m.name,24).trim();
+    if(!okId(id)||!name||ids[id])continue;
+    ids[id]=1;members.push({id:id,name:name,color:(Number.isInteger(m.color)&&m.color>=0)?m.color%PALETTE.length:members.length%PALETTE.length});
+  }
+  var expenses=[],list=Array.isArray(o.expenses)?o.expenses.slice(0,3000):[];
+  list.forEach(function(e){
+    if(!e||typeof e!=='object')return;
+    var payer=str(e.payer,40);if(!ids[payer])return;
+    var shares={},cnt=0,sum=0;
+    if(e.shares&&typeof e.shares==='object')Object.keys(e.shares).forEach(function(k){if(ids[k]){var v=num(e.shares[k]);shares[k]=v;sum+=v;cnt++}});
+    var amount=num(e.amount);
+    if(!cnt||sum!==amount||amount<=0)return;
+    expenses.push({id:okId(str(e.id,40))?e.id:uid(),title:str(e.title,80)||'Khoản chi',amount:amount,
+      cat:CATS.some(function(c){return c.id===e.cat})?e.cat:'khac',payer:payer,
+      date:/^\d{4}-\d{2}-\d{2}$/.test(e.date)?e.date:todayISO(),mode:e.mode==='custom'?'custom':'equal',shares:shares});
+  });
+  var payments=[];
+  (Array.isArray(o.payments)?o.payments.slice(0,3000):[]).forEach(function(p){
+    if(!p||!ids[str(p.from,40)]||!ids[str(p.to,40)]||p.from===p.to)return;
+    var a=num(p.amount);if(a<=0)return;
+    payments.push({id:okId(str(p.id,40))?p.id:uid(),from:p.from,to:p.to,amount:a,date:/^\d{4}-\d{2}-\d{2}$/.test(p.date)?p.date:todayISO()});
+  });
+  var t=o.trip&&typeof o.trip==='object'?o.trip:{};
+  return {v:1,trip:{name:str(t.name,40).trim()||'Chuyến đi mới',budget:num(t.budget)},members:members,expenses:expenses,payments:payments,sample:!!o.sample};
+}
+function load(){
+  try{var raw=localStorage.getItem(KEY);if(raw){var s=sanitize(JSON.parse(raw));if(s)return s}}catch(e){}
+  return sampleState();
+}
+var state=load();
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function commit(){persist();render()}
+
+function compute(){
+  var paid={},owed={},net={},byCat={},total=0;
+  state.members.forEach(function(m){paid[m.id]=0;owed[m.id]=0});
+  state.expenses.forEach(function(e){
+    total+=e.amount;paid[e.payer]+=e.amount;
+    Object.keys(e.shares).forEach(function(k){owed[k]+=e.shares[k]});
+    byCat[e.cat]=(byCat[e.cat]||0)+e.amount;
+  });
+  state.members.forEach(function(m){net[m.id]=paid[m.id]-owed[m.id]});
+  state.payments.forEach(function(p){net[p.from]+=p.amount;net[p.to]-=p.amount});
+  return {paid:paid,owed:owed,net:net,byCat:byCat,total:total};
+}
+function settle(net){
+  var cr=[],de=[],id;
+  for(id in net){var v=Math.round(net[id]);if(v>0)cr.push({id:id,v:v});else if(v<0)de.push({id:id,v:-v})}
+  var by=function(a,b){return b.v-a.v};cr.sort(by);de.sort(by);
+  var out=[],i=0,j=0;
+  while(i<de.length&&j<cr.length){
+    var x=Math.min(de[i].v,cr[j].v);
+    if(x>0)out.push({from:de[i].id,to:cr[j].id,amount:x});
+    de[i].v-=x;cr[j].v-=x;
+    if(de[i].v===0)i++;if(cr[j].v===0)j++;
+  }
+  return out;
+}
+
+/* ---------- UI chung ---------- */
+var toastT;
+function toast(msg){
+  var t=document.getElementById('toast');t.textContent=msg;t.hidden=false;
+  clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true},2600);
+}
+var modalEl=null;
+function closeModal(){if(modalEl){modalEl.remove();modalEl=null}}
+function openModal(title,body){
+  closeModal();
+  var ov=el('div',{class:'overlay',onclick:function(e){if(e.target===ov)closeModal()}});
+  var sheet=el('div',{class:'sheet card',role:'dialog','aria-modal':'true','aria-label':title},
+    el('div',{class:'sheet-head'},el('h2',{class:'h2',text:title}),el('button',{class:'btn sm',type:'button',text:'Đóng',onclick:closeModal})),
+    body);
+  ov.append(sheet);document.body.append(ov);modalEl=ov;
+  var first=sheet.querySelector('input,textarea');if(first&&!/Mobi|Android/i.test(navigator.userAgent))first.focus();
+}
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal()});
+function copyText(text,okMsg){
+  function manual(){
+    var ta=el('textarea',{class:'inp',readonly:true,rows:'6'});ta.value=text;
+    openModal('Chép thủ công',el('div',{class:'form'},el('p',{class:'muted',text:'Trình duyệt không cho tự copy. Bấm vào ô, chọn tất cả rồi copy nhé.'}),ta));
+    setTimeout(function(){ta.focus();ta.select()},30);
+  }
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){toast(okMsg||'Đã copy')},manual)}
+    else manual();
+  }catch(e){manual()}
+}
+function go(id){
+  if(location.hash==='#'+id){tab=id;render()}else location.hash=id;
+}
+var tab='tong-quan';
+function readHash(){var h=location.hash.slice(1);tab=TABS.indexOf(h)>=0?h:'tong-quan'}
+
+/* ---------- Trang chủ ---------- */
+function sampleBanner(){
+  var b=el('button',{class:'btn sm',type:'button',text:'Xoá mẫu, tạo chuyến mới'});
+  arm(b,'Bấm lần nữa để xoá',function(){state=emptyState();commit();toast('Đã xoá dữ liệu mẫu');go('cai-dat')});
+  return el('div',{class:'card notice'},el('p',{text:'Đây là dữ liệu mẫu chuyến Đà Lạt để bạn xem thử. Thích rồi thì xoá đi và bắt đầu chuyến của mình.'}),b);
+}
+function viewHome(){
+  var c=compute(),n=state.members.length,root=el('div',{class:'stack-v'});
+  if(state.sample)root.append(sampleBanner());
+  root.append(
+    el('span',{class:'tag',text:'CHIA TIỀN CHUYẾN ĐI ✳'}),
+    el('h1',{class:'h1',text:'Hôm nay tụi mình chi gì?'}),
+    el('p',{class:'sub',text:'Ghi hết vào đây, cuối chuyến chia cho gọn.'})
+  );
+  /* hero */
+  var hero=el('section',{class:'card hero'});
+  hero.append(el('div',{class:'blob','aria-hidden':'true',html:BLOB}));
+  hero.append(el('div',{class:'eyebrow',text:'Nhóm đang vi vu'}));
+  hero.append(el('div',{class:'trip',text:state.trip.name}));
+  hero.append(el('div',null,el('div',{class:'small',style:'font-weight:600',text:'Tổng chi của cả nhóm'}),el('div',{class:'total num',text:fmt(c.total)}),el('div',{style:'font-weight:600',text:state.expenses.length+' khoản chi đã ghi'})));
+  var bud=state.trip.budget;
+  if(bud>0){
+    var pct=Math.round(c.total/bud*100),left=bud-c.total;
+    hero.append(el('div',null,
+      el('div',{class:'row between wrapx small',style:'font-weight:700;margin-bottom:6px'},
+        el('span',{text:'Ngân sách '+fmt(bud)+' · '+pct+'%'}),
+        el('span',{text:left>=0?'Còn '+fmt(left):'Vượt '+fmt(-left)})),
+      (function(){var b=el('div',{class:'bar',role:'progressbar','aria-valuenow':String(Math.min(pct,100)),'aria-valuemin':'0','aria-valuemax':'100'});var i=el('i');i.style.width=Math.min(pct,100)+'%';b.append(i);return b})()
+    ));
+  }
+  var foot=el('div',{class:'row between wrapx'});
+  var st=el('div',{class:'row'});
+  var stack=el('div',{class:'row stack',style:'gap:0'});
+  state.members.slice(0,5).forEach(function(m){stack.append(avatar(m))});
+  st.append(stack,el('span',{style:'font-weight:800',text:n+' người'}));
+  foot.append(st,el('button',{class:'btn',type:'button',text:'Xem chia tiền →',onclick:function(){go('chia-tien')}}));
+  hero.append(foot);
+  root.append(hero);
+  if(!n){
+    root.append(el('div',{class:'card empty'},el('p',{class:'name',text:'Chưa có ai trong nhóm'}),el('p',{class:'muted',text:'Thêm thành viên trước, rồi mới ghi được khoản chi.'}),el('button',{class:'btn pink',type:'button',text:'Thêm thành viên',onclick:function(){go('cai-dat')}})));
+    return root;
+  }
+  /* số dư */
+  root.append(el('div',{class:'row between'},el('h2',{class:'h2',text:'Số dư từng người'}),el('button',{class:'linkbtn',type:'button',text:'Chốt sổ →',onclick:function(){go('chia-tien')}})));
+  var list=el('div',{class:'card list'});
+  state.members.forEach(function(m){
+    var v=c.net[m.id];
+    list.append(el('div',{class:'item'},avatar(m),
+      el('div',{class:'grow'},el('div',{class:'name',text:m.name}),el('div',{class:'small muted num',text:'Đã chi '+fmt(c.paid[m.id])+' · Phần mình '+fmt(c.owed[m.id])})),
+      el('div',{style:'text-align:right'},el('div',{class:'amt '+(v>0?'good':v<0?'bad':''),text:v===0?'Hòa':fmtSigned(v)}),el('div',{class:'small muted',text:v>0?'Nhận lại':v<0?'Cần trả':''}))));
+  });
+  root.append(list);
+  /* thống kê */
+  if(c.total>0){
+    root.append(el('h2',{class:'h2',text:'Tiền đi đâu hết rồi?'}));
+    var box=el('div',{class:'card pad stack-v',style:'gap:14px'});
+    CATS.filter(function(k){return c.byCat[k.id]>0}).sort(function(a,b){return c.byCat[b.id]-c.byCat[a.id]}).forEach(function(k){
+      var v=c.byCat[k.id],p=v/c.total*100;
+      var tr=el('div',{class:'track'}),fill=el('i');fill.style.width=p+'%';fill.style.background=k.c;tr.append(fill);
+      box.append(el('div',{class:'catbar'},el('div',{class:'row'},catChip(k.id),el('span',{class:'small muted',text:Math.round(p)+'%'})),el('span',{class:'amt',text:fmt(v)}),tr));
+    });
+    box.append(el('p',{class:'small muted',text:'Nếu chia đều cho cả nhóm thì mỗi người khoảng '+fmt(c.total/n)+'.'}));
+    root.append(box);
+  }
+  return root;
+}
+
+/* ---------- Khoản chi ---------- */
+function viewExpenses(){
+  var root=el('div',{class:'stack-v'});
+  root.append(el('div',{class:'row between'},el('h1',{class:'h1',style:'font-size:30px',text:'Các khoản chi'}),el('button',{class:'btn pink',type:'button',text:'+ Thêm',onclick:function(){openExpenseForm()}})));
+  if(!state.expenses.length){
+    root.append(el('div',{class:'card empty'},el('p',{class:'name',text:'Chưa có khoản chi nào'}),el('p',{class:'muted',text:'Bấm nút + để ghi khoản đầu tiên. Gõ 150k hay 1tr2 đều được.'})));
+    return root;
+  }
+  var items=state.expenses.map(function(e,i){return {e:e,i:i}});
+  items.sort(function(a,b){return a.e.date<b.e.date?1:a.e.date>b.e.date?-1:b.i-a.i});
+  var cur=null,list=null;
+  items.forEach(function(it){
+    var e=it.e;
+    if(e.date!==cur){cur=e.date;root.append(el('div',{class:'dayh',text:dayLabel(cur)}));list=el('div',{class:'card list'});root.append(list)}
+    var cnt=Object.keys(e.shares).length;
+    var who=cnt===state.members.length?'cả nhóm':(e.mode==='custom'?'chia tự nhập':cnt+' người');
+    list.append(el('button',{class:'item',type:'button',onclick:function(){openExpenseForm(e)}},
+      el('div',{class:'grow'},el('div',{class:'row wrapx',style:'gap:8px'},catChip(e.cat)),el('div',{class:'name',style:'margin-top:4px',text:e.title}),el('div',{class:'small muted',text:nameOf(e.payer)+' trả · '+who})),
+      el('div',{class:'amt',text:fmt(e.amount)})));
+  });
+  return root;
+}
+
+function openExpenseForm(exp){
+  if(!state.members.length){toast('Thêm thành viên trước đã nhé');go('cai-dat');return}
+  var isEdit=!!exp;
+  var f={cat:exp?exp.cat:'an',payer:exp?exp.payer:state.members[0].id,date:exp?exp.date:todayISO(),mode:exp?exp.mode:'equal',
+    parts:{},custom:{}};
+  state.members.forEach(function(m){f.parts[m.id]=exp?(m.id in exp.shares):true});
+  if(exp&&exp.mode==='custom')Object.keys(exp.shares).forEach(function(k){f.custom[k]=String(exp.shares[k])});
+
+  var titleEl=el('input',{id:'exp-title',class:'inp',type:'text',maxlength:'80',placeholder:'VD: Lẩu gà lá é',autocomplete:'off'});
+  titleEl.value=exp?exp.title:'';
+  var amountEl=el('input',{id:'exp-amount',class:'inp',type:'text',placeholder:'VD: 150000, 150k hoặc 1tr2',autocomplete:'off'});
+  amountEl.value=exp?String(exp.amount):'';
+  var hint=el('div',{class:'hint'});
+  function updHint(){var v=parseMoney(amountEl.value);hint.textContent=!amountEl.value.trim()?'Gõ 150000, 150k hoặc 1tr2':v>0?'= '+fmt(v):'Chưa hiểu số tiền này'}
+  var dateEl=el('input',{id:'exp-date',class:'inp',type:'date'});dateEl.value=f.date;
+  dateEl.addEventListener('change',function(){if(dateEl.value)f.date=dateEl.value});
+
+  var catBox=el('div',{class:'opts',role:'radiogroup','aria-label':'Danh mục'});
+  function paintCat(){catBox.replaceChildren.apply(catBox,CATS.map(function(k){
+    var on=f.cat===k.id,b=el('button',{type:'button',class:'opt'+(on?' on':''),role:'radio','aria-checked':on?'true':'false',text:k.name,onclick:function(){f.cat=k.id;paintCat()}});
+    if(on){b.style.background=k.c}return b}))}
+  var payBox=el('div',{class:'opts',role:'radiogroup','aria-label':'Người trả'});
+  function paintPay(){payBox.replaceChildren.apply(payBox,state.members.map(function(m){
+    var on=f.payer===m.id;
+    return el('button',{type:'button',class:'opt'+(on?' on':''),role:'radio','aria-checked':on?'true':'false',onclick:function(){f.payer=m.id;paintPay()}},avatar(m,true),m.name)}))}
+
+  var splitBox=el('div',{class:'form',style:'gap:12px'});
+  function partIds(){return state.members.filter(function(m){return f.parts[m.id]}).map(function(m){return m.id})}
+  function renderSplit(){
+    var amt=parseMoney(amountEl.value);
+    splitBox.replaceChildren();
+    var seg=el('div',{class:'seg'},
+      el('button',{type:'button',class:f.mode==='equal'?'on':'',text:'Chia đều',onclick:function(){f.mode='equal';renderSplit()}}),
+      el('button',{type:'button',class:f.mode==='custom'?'on':'',text:'Tự nhập số tiền',onclick:function(){
+        f.mode='custom';
+        if(!Object.keys(f.custom).length&&amt>0&&partIds().length){var sh=equalShares(amt,partIds());Object.keys(sh).forEach(function(k){f.custom[k]=String(sh[k])})}
+        renderSplit()}}));
+    splitBox.append(seg);
+    if(f.mode==='equal'){
+      var ob=el('div',{class:'opts'});
+      state.members.forEach(function(m){
+        var on=f.parts[m.id];
+        ob.append(el('button',{type:'button',class:'opt'+(on?' on':''),role:'checkbox','aria-checked':on?'true':'false',onclick:function(){f.parts[m.id]=!f.parts[m.id];renderSplit()}},avatar(m,true),m.name));
+      });
+      var allOn=partIds().length===state.members.length;
+      splitBox.append(ob,el('div',{class:'row between wrapx'},
+        el('span',{class:'small muted num',text:partIds().length&&amt>0?'Mỗi người khoảng '+fmt(amt/partIds().length):(partIds().length?'':'Chọn ít nhất 1 người')}),
+        el('button',{type:'button',class:'linkbtn small',text:allOn?'Bỏ chọn hết':'Chọn cả nhóm',onclick:function(){state.members.forEach(function(m){f.parts[m.id]=!allOn});renderSplit()}})));
+    }else{
+      var diff=el('div',{class:'small',style:'font-weight:700'});
+      function upDiff(){
+        var sum=0;state.members.forEach(function(m){sum+=parseMoney(f.custom[m.id])});
+        var d=amt-sum;diff.className='small '+(d===0&&amt>0?'ok':'err');
+        diff.textContent=amt<=0?'Nhập số tiền ở trên trước nhé':d===0?'Khớp rồi':d>0?'Còn thiếu '+fmt(d):'Dư '+fmt(-d);
+      }
+      state.members.forEach(function(m){
+        var inp=el('input',{class:'inp',type:'text',placeholder:'0','aria-label':'Phần của '+m.name,autocomplete:'off'});
+        inp.value=f.custom[m.id]||'';
+        inp.addEventListener('input',function(){f.custom[m.id]=inp.value;upDiff()});
+        splitBox.append(el('div',{class:'crow'},avatar(m,true),el('span',{class:'grow name',text:m.name}),inp));
+      });
+      splitBox.append(el('div',{class:'row between wrapx'},diff,el('button',{type:'button',class:'linkbtn small',text:'Điền nhanh: chia đều',onclick:function(){
+        var ids=partIds().length?partIds():state.members.map(function(m){return m.id});
+        if(amt>0){f.custom={};var sh=equalShares(amt,ids);Object.keys(sh).forEach(function(k){f.custom[k]=String(sh[k])});renderSplit()}}})));
+      upDiff();
+    }
+  }
+  amountEl.addEventListener('input',function(){updHint();renderSplit()});
+  var errEl=el('div',{class:'err',role:'alert'});
+  function fail(msg){errEl.textContent=msg;return false}
+  function save(){
+    var amount=parseMoney(amountEl.value);
+    if(!(amount>0))return fail('Nhập số tiền lớn hơn 0.');
+    var shares={};
+    if(f.mode==='equal'){
+      var ids=partIds();if(!ids.length)return fail('Chọn ít nhất 1 người cùng chia.');
+      shares=equalShares(amount,ids);
+    }else{
+      var sum=0;
+      state.members.forEach(function(m){var v=parseMoney(f.custom[m.id]);if(v>0){shares[m.id]=v;sum+=v}});
+      if(!Object.keys(shares).length)return fail('Nhập phần tiền cho ít nhất 1 người.');
+      if(sum!==amount)return fail('Tổng các phần đang lệch '+fmt(Math.abs(amount-sum))+'.');
+    }
+    var rec={id:exp?exp.id:uid(),title:titleEl.value.trim()||catOf(f.cat).name,amount:amount,cat:f.cat,payer:f.payer,date:f.date||todayISO(),mode:f.mode,shares:shares};
+    if(isEdit)state.expenses=state.expenses.map(function(x){return x.id===rec.id?rec:x});else state.expenses.push(rec);
+    closeModal();commit();toast(isEdit?'Đã cập nhật khoản chi':'Đã ghi khoản chi');
+  }
+  var actions=el('div',{class:'row wrapx'},el('button',{class:'btn pink grow',type:'button',text:isEdit?'Lưu thay đổi':'Ghi khoản chi',onclick:save}));
+  if(isEdit){
+    var del=el('button',{class:'btn',type:'button',text:'Xoá'});
+    arm(del,'Bấm lần nữa để xoá',function(){state.expenses=state.expenses.filter(function(x){return x.id!==exp.id});closeModal();commit();toast('Đã xoá khoản chi')});
+    actions.append(del);
+  }
+  var body=el('div',{class:'form'},
+    el('div',null,el('label',{class:'lbl',for:'exp-title',text:'TÊN KHOẢN CHI'}),titleEl),
+    el('div',null,el('label',{class:'lbl',for:'exp-amount',text:'SỐ TIỀN (ĐỒNG)'}),amountEl,hint),
+    el('div',null,el('div',{class:'lbl',text:'DANH MỤC'}),catBox),
+    el('div',null,el('div',{class:'lbl',text:'AI TRẢ TIỀN?'}),payBox),
+    el('div',null,el('label',{class:'lbl',for:'exp-date',text:'NGÀY'}),dateEl),
+    el('div',null,el('div',{class:'lbl',text:'CHIA CHO AI?'}),splitBox),
+    errEl,actions);
+  paintCat();paintPay();updHint();renderSplit();
+  openModal(isEdit?'Sửa khoản chi':'Thêm khoản chi',body);
+}
+
+/* ---------- Chia tiền ---------- */
+function settleText(c,transfers){
+  var lines=['Chốt sổ chuyến '+state.trip.name+' ('+shortDate(todayISO())+')','Tổng chi '+fmt(c.total)+' cho '+state.members.length+' người.'];
+  if(!transfers.length)lines.push('Hòa cả làng, không ai nợ ai.');
+  else transfers.forEach(function(t){lines.push('- '+nameOf(t.from)+' chuyển cho '+nameOf(t.to)+' '+fmt(t.amount))});
+  return lines.join('\n');
+}
+function viewSettle(){
+  var c=compute(),root=el('div',{class:'stack-v'}),tr=settle(c.net);
+  root.append(el('h1',{class:'h1',style:'font-size:30px',text:'Chốt sổ'}));
+  if(!state.members.length||!state.expenses.length){
+    root.append(el('div',{class:'card empty'},el('p',{class:'name',text:'Chưa có gì để chia'}),el('p',{class:'muted',text:'Ghi vài khoản chi, rồi quay lại đây để xem ai trả ai.'}),el('button',{class:'btn pink',type:'button',text:'Thêm khoản chi',onclick:function(){openExpenseForm()}})));
+    return root;
+  }
+  var pend=tr.reduce(function(a,t){return a+t.amount},0);
+  root.append(el('p',{class:'sub',text:tr.length?'Chỉ cần '+tr.length+' lần chuyển khoản, tổng '+fmt(pend)+'.':'Mọi người đã hòa nhau.'}));
+  if(tr.length){
+    var list=el('div',{class:'card list'});
+    tr.forEach(function(t){
+      var from=memberById(t.from),to=memberById(t.to);
+      var b=el('button',{class:'btn sm yellow',type:'button',text:'Đã trả',onclick:function(){
+        state.payments.push({id:uid(),from:t.from,to:t.to,amount:t.amount,date:todayISO()});commit();toast(nameOf(t.from)+' đã trả '+nameOf(t.to));
+      }});
+      list.append(el('div',{class:'transfer'},
+        el('div',{class:'row',style:'gap:8px'},avatar(from,true),el('span',{class:'name',text:from.name}),el('span',{class:'arrow','aria-label':'trả cho',text:'→'}),avatar(to,true),el('span',{class:'name',text:to.name})),
+        el('div',{class:'grow'}),el('span',{class:'amt',text:fmt(t.amount)}),b));
+    });
+    root.append(list);
+  }else{
+    root.append(el('div',{class:'card empty'},el('p',{class:'name',text:'Hết nợ, hòa cả làng!'})));
+  }
+  root.append(el('button',{class:'btn pink',type:'button',text:'Copy tin nhắn gửi nhóm chat',onclick:function(){copyText(settleText(c,tr),'Đã copy tin nhắn')}}));
+  if(state.payments.length){
+    root.append(el('h2',{class:'h2',text:'Đã trả xong'}));
+    var h=el('div',{class:'card list'});
+    state.payments.slice().reverse().forEach(function(p){
+      var u=el('button',{class:'btn sm',type:'button',text:'Hoàn tác',onclick:function(){state.payments=state.payments.filter(function(x){return x.id!==p.id});commit();toast('Đã hoàn tác')}});
+      h.append(el('div',{class:'item'},el('div',{class:'grow'},el('div',{class:'name',text:nameOf(p.from)+' → '+nameOf(p.to)}),el('div',{class:'small muted',text:shortDate(p.date)})),el('span',{class:'amt',text:fmt(p.amount)}),u));
+    });
+    root.append(h);
+  }
+  return root;
+}
+
+/* ---------- Cài đặt ---------- */
+function viewSettings(){
+  var root=el('div',{class:'stack-v'});
+  root.append(el('h1',{class:'h1',style:'font-size:30px',text:'Cài đặt'}));
+  if(state.sample)root.append(sampleBanner());
+  /* chuyến đi */
+  var nameEl=el('input',{id:'trip-name',class:'inp',type:'text',maxlength:'40'});nameEl.value=state.trip.name;
+  nameEl.addEventListener('change',function(){state.trip.name=nameEl.value.trim()||'Chuyến đi mới';persist();toast('Đã lưu tên chuyến')});
+  var budEl=el('input',{id:'trip-budget',class:'inp',type:'text',placeholder:'Bỏ trống nếu không đặt ngân sách',autocomplete:'off'});
+  budEl.value=state.trip.budget?String(state.trip.budget):'';
+  var bh=el('div',{class:'hint',text:state.trip.budget?'= '+fmt(state.trip.budget):'VD: 5000000 hoặc 5tr'});
+  budEl.addEventListener('input',function(){var v=parseMoney(budEl.value);bh.textContent=!budEl.value.trim()?'VD: 5000000 hoặc 5tr':v>0?'= '+fmt(v):'Chưa hiểu số tiền này'});
+  budEl.addEventListener('change',function(){state.trip.budget=parseMoney(budEl.value);commit();toast('Đã lưu ngân sách')});
+  root.append(el('section',{class:'card pad form'},el('h2',{class:'h2',text:'Chuyến đi'}),
+    el('div',null,el('label',{class:'lbl',for:'trip-name',text:'TÊN CHUYẾN'}),nameEl),
+    el('div',null,el('label',{class:'lbl',for:'trip-budget',text:'NGÂN SÁCH CẢ NHÓM'}),budEl,bh)));
+  /* thành viên */
+  var mem=el('section',{class:'card pad form'},el('h2',{class:'h2',text:'Thành viên ('+state.members.length+')'}));
+  if(state.members.length){
+    var list=el('div',{class:'list',style:'border:2px solid var(--line);border-radius:12px'});
+    state.members.forEach(function(m){
+      var rm=el('button',{class:'btn sm',type:'button',text:'Xoá'});
+      arm(rm,'Chắc chưa?',function(){
+        var used=state.expenses.some(function(e){return e.payer===m.id||(m.id in e.shares)})||state.payments.some(function(p){return p.from===m.id||p.to===m.id});
+        if(used){toast(m.name+' đang có trong các khoản chi nên chưa xoá được');render();return}
+        state.members=state.members.filter(function(x){return x.id!==m.id});commit();toast('Đã xoá '+m.name);
+      });
+      list.append(el('div',{class:'item'},avatar(m),el('span',{class:'grow name',text:m.name}),rm));
+    });
+    mem.append(list);
+  }
+  var addEl=el('input',{id:'new-member',class:'inp',type:'text',maxlength:'24',placeholder:'Tên bạn đi cùng',autocomplete:'off'});
+  var errEl=el('div',{class:'err',role:'alert'});
+  function addMember(){
+    var name=addEl.value.trim();
+    if(!name){errEl.textContent='Gõ tên trước đã.';return}
+    if(state.members.some(function(m){return m.name.toLowerCase()===name.toLowerCase()})){errEl.textContent='Đã có người tên này rồi, thêm chữ phân biệt nhé.';return}
+    if(state.members.length>=40){errEl.textContent='Nhóm tối đa 40 người.';return}
+    var used=state.members.map(function(m){return m.color}),color=0;
+    for(var i=0;i<PALETTE.length;i++){if(used.indexOf(i)<0){color=i;break}color=state.members.length%PALETTE.length}
+    state.members.push({id:uid(),name:name,color:color});commit();
+    var n=document.getElementById('new-member');if(n)n.focus();
+  }
+  addEl.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();addMember()}});
+  mem.append(el('div',{class:'row'},addEl,el('button',{class:'btn pink',type:'button',text:'Thêm',onclick:addMember})),errEl);
+  root.append(mem);
+  /* dữ liệu */
+  var reset=el('button',{class:'btn',type:'button',text:'Xoá hết, làm lại từ đầu'});
+  arm(reset,'Bấm lần nữa để xoá hết',function(){state=emptyState();commit();toast('Đã xoá sạch');});
+  root.append(el('section',{class:'card pad form'},el('h2',{class:'h2',text:'Dữ liệu'}),
+    el('p',{class:'muted',text:'Mọi thứ lưu ngay trên máy này, không cần tài khoản. Muốn cả nhóm cùng xem, dùng nút Chia sẻ để gửi mã chuyến đi.'}),
+    el('div',{class:'row wrapx'},el('button',{class:'btn yellow',type:'button',text:'Mã chia sẻ',onclick:openShare}),reset)));
+  return root;
+}
+
+/* ---------- Chia sẻ mã ---------- */
+function encodeState(){return btoa(unescape(encodeURIComponent(JSON.stringify(state))))}
+function decodeCode(s){return JSON.parse(decodeURIComponent(escape(atob(s.replace(/\s+/g,'')))))}
+function openShare(){
+  var out=el('textarea',{class:'inp',readonly:true,rows:'4','aria-label':'Mã chuyến đi'});out.value=encodeState();
+  out.addEventListener('focus',function(){out.select()});
+  var inp=el('textarea',{class:'inp',rows:'3',placeholder:'Dán mã chuyến đi vào đây','aria-label':'Dán mã để nhập'});
+  var err=el('div',{class:'err',role:'alert'});
+  var imp=el('button',{class:'btn',type:'button',text:'Nhập mã'});
+  arm(imp,'Bấm lần nữa để ghi đè',function(){
+    var s=null;
+    try{s=sanitize(decodeCode(inp.value))}catch(e){s=null}
+    if(!s){err.textContent='Mã không đúng hoặc bị cắt mất một đoạn. Copy lại cả mã nhé.';return}
+    state=s;state.sample=false;closeModal();commit();toast('Đã nhập chuyến '+state.trip.name);
+  });
+  openModal('Chia sẻ chuyến đi',el('div',{class:'form'},
+    el('p',{class:'muted',text:'Copy mã này gửi vào nhóm chat. Bạn bè dán vào ô bên dưới trên máy họ để xem cùng dữ liệu. Mỗi máy lưu riêng, ai sửa thì gửi mã mới.'}),
+    out,el('button',{class:'btn pink',type:'button',text:'Copy mã',onclick:function(){copyText(out.value,'Đã copy mã chuyến đi')}}),
+    el('div',{style:'border-top:2px solid var(--line)'}),
+    el('div',{class:'lbl',text:'NHẬN MÃ TỪ BẠN BÈ'}),inp,err,imp));
+}
+
+/* ---------- khởi động ---------- */
+var VIEWS={'tong-quan':viewHome,'khoan-chi':viewExpenses,'chia-tien':viewSettle,'cai-dat':viewSettings};
+function render(){
+  var v=document.getElementById('view');
+  v.replaceChildren(VIEWS[tab]());
+  [].forEach.call(document.querySelectorAll('[data-tab]'),function(b){
+    var on=b.getAttribute('data-tab')===tab;b.classList.toggle('on',on);
+    if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+  });
+}
+[].forEach.call(document.querySelectorAll('[data-ic]'),function(n){n.innerHTML=ICONS[n.getAttribute('data-ic')]});
+[].forEach.call(document.querySelectorAll('[data-tab]'),function(b){b.addEventListener('click',function(){go(b.getAttribute('data-tab'))})});
+document.getElementById('fab').addEventListener('click',function(){openExpenseForm()});
+document.getElementById('share-btn').addEventListener('click',openShare);
+window.addEventListener('hashchange',function(){closeModal();readHash();render();window.scrollTo(0,0)});
+readHash();render();
+})();
+</script>
+
+</body>
+</html>
