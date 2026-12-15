@@ -283,12 +283,15 @@ function sanitize(o){
   var t=o.trip&&typeof o.trip==='object'?o.trip:{};
   return {v:1,trip:{name:str(t.name,40).trim()||'Chuyến đi mới',budget:num(t.budget)},members:members,expenses:expenses,payments:payments,sample:!!o.sample};
 }
+var firstVisit=false;
 function load(){
-  try{var raw=localStorage.getItem(KEY);if(raw){var s=sanitize(JSON.parse(raw));if(s)return s}}catch(e){}
-  return sampleState();
+  var raw=null;
+  try{raw=localStorage.getItem(KEY);if(raw){var s=sanitize(JSON.parse(raw));if(s)return s}}catch(e){}
+  firstVisit=true;
+  return emptyState();
 }
 var state=load();
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function persist(){firstVisit=false;try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 function commit(){persist();render()}
 
 function compute(){
@@ -324,17 +327,18 @@ function toast(msg){
   clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true},2600);
 }
 var modalEl=null;
-function closeModal(){if(modalEl){modalEl.remove();modalEl=null}}
-function openModal(title,body){
-  closeModal();
-  var ov=el('div',{class:'overlay',onclick:function(e){if(e.target===ov)closeModal()}});
+var modalLocked=false;
+function closeModal(){if(modalEl){modalEl.remove();modalEl=null}modalLocked=false}
+function openModal(title,body,locked){
+  closeModal();modalLocked=!!locked;
+  var ov=el('div',{class:'overlay',onclick:function(e){if(e.target===ov&&!locked)closeModal()}});
   var sheet=el('div',{class:'sheet card',role:'dialog','aria-modal':'true','aria-label':title},
-    el('div',{class:'sheet-head'},el('h2',{class:'h2',text:title}),el('button',{class:'btn sm',type:'button',text:'Đóng',onclick:closeModal})),
+    el('div',{class:'sheet-head'},el('h2',{class:'h2',text:title}),locked?null:el('button',{class:'btn sm',type:'button',text:'Đóng',onclick:closeModal})),
     el('div',{class:'sheet-body'},body));
   ov.append(sheet);document.body.append(ov);modalEl=ov;
   var first=sheet.querySelector('input,textarea');if(first&&!/Mobi|Android/i.test(navigator.userAgent))first.focus();
 }
-document.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal()});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!modalLocked)closeModal()});
 function copyText(text,okMsg){
   function manual(){
     var ta=el('textarea',{class:'inp',readonly:true,rows:'6'});ta.value=text;
@@ -995,6 +999,94 @@ function openQrTool(pre){
   refresh();
 }
 
+/* ---------- Thiết lập chuyến đi lần đầu ---------- */
+function openOnboarding(){
+  var draft={name:'',budget:'',people:[]};
+  var host=el('div',{class:'form'});
+  openModal('Chào mừng bạn',host,true);
+  function finish(){
+    var name=draft.name.trim()||'Chuyến đi mới',budget=draft.budget.trim()?parseMoney(draft.budget):0;
+    state=emptyState();state.trip.name=name;state.trip.budget=budget;
+    state.members=draft.people.map(function(n,i){return {id:uid(),name:n,color:i%PALETTE.length}});
+    closeModal();commit();go('tong-quan');
+    toast(state.members.length?'Xong rồi! Bấm nút + để ghi khoản chi đầu tiên':'Xong rồi! Thêm thành viên ở tab Cài đặt nhé');
+  }
+  function skip(){state=emptyState();closeModal();commit();toast('Bạn có thể thiết lập chuyến đi ở tab Cài đặt')}
+  function dots(n){
+    var d=el('div',{class:'row',style:'gap:8px','aria-label':'Bước '+n+' trên 2'});
+    [1,2].forEach(function(i){var x=el('span',{style:'width:34px;height:10px;border-radius:99px;border:2px solid var(--line);background:'+(i<=n?'var(--accent)':'var(--card)')});d.append(x)});
+    return el('div',{class:'row between'},d,el('span',{class:'small muted',text:'Bước '+n+'/2'}));
+  }
+  function stepWelcome(){
+    var b1=el('button',{class:'btn main',type:'button',text:'Tạo chuyến đi mới',onclick:stepTrip});
+    var b2=el('button',{class:'btn',type:'button',text:'Xem thử với dữ liệu mẫu',onclick:function(){state=sampleState();closeModal();commit();go('tong-quan')}});
+    var b3=el('button',{class:'linkbtn small',type:'button',text:'Đã có file .ntk hoặc mã chuyến đi? Nhập vào đây',onclick:function(){closeModal();importFile()}});
+    var b4=el('button',{class:'linkbtn small',type:'button',text:'Để sau',onclick:skip});
+    host.replaceChildren(
+      el('div',{class:'logo','aria-hidden':'true',style:'align-self:flex-start;width:56px;height:56px;font-size:24px'},'ct'),
+      el('h3',{class:'h2',style:'font-size:26px;line-height:1.15',text:'Chia tiền chuyến đi, không cãi nhau.'}),
+      el('p',{class:'muted',text:'Ghi từng khoản chi trong chuyến, cuối chuyến app tính ai nợ ai và chia sao cho ít lần chuyển khoản nhất. Không cần tài khoản, dữ liệu lưu ngay trên máy bạn.'}),
+      b1,b2,el('div',{class:'row wrapx between'},b3,b4));
+  }
+  function stepTrip(){
+    var nameEl=el('input',{id:'ob-name',class:'inp',type:'text',maxlength:'40',placeholder:'VD: Đà Lạt 3 ngày 2 đêm',autocomplete:'off'});nameEl.value=draft.name;
+    var budEl=el('input',{id:'ob-budget',class:'inp',type:'text',placeholder:'Bỏ trống nếu không đặt',autocomplete:'off'});budEl.value=draft.budget;
+    var hint=el('div',{class:'hint'});
+    function upd(){var v=parseMoney(budEl.value);hint.textContent=!budEl.value.trim()?'Tính theo nghìn đồng: gõ 5000 là 5.000.000 đ':v>0?'= '+fmt(v):'Chưa hiểu số tiền này'}
+    budEl.addEventListener('input',upd);upd();
+    var err=el('div',{class:'err',role:'alert'});
+    function next(){
+      if(budEl.value.trim()&&!(parseMoney(budEl.value)>0)){err.textContent='Ngân sách chưa hợp lệ. Gõ 5000 cho 5.000.000 đ, hoặc để trống.';return}
+      draft.name=nameEl.value;draft.budget=budEl.value;stepPeople();
+    }
+    [nameEl,budEl].forEach(function(i){i.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();next()}})});
+    host.replaceChildren(dots(1),
+      el('h3',{class:'h2',text:'Chuyến đi của bạn'}),
+      el('div',null,el('label',{class:'lbl',for:'ob-name',text:'TÊN CHUYẾN'}),nameEl),
+      el('div',null,el('label',{class:'lbl',for:'ob-budget',text:'NGÂN SÁCH CẢ NHÓM (NGHÌN ĐỒNG, KHÔNG BẮT BUỘC)'}),budEl,hint),
+      err,
+      el('div',{class:'row wrapx'},el('button',{class:'btn',type:'button',text:'Quay lại',onclick:stepWelcome}),el('button',{class:'btn main grow',type:'button',text:'Tiếp tục',onclick:next})));
+    if(!/Mobi|Android/i.test(navigator.userAgent))nameEl.focus();
+  }
+  function stepPeople(){
+    var addEl=el('input',{id:'ob-person',class:'inp',type:'text',maxlength:'24',placeholder:'Tên một bạn đi cùng',autocomplete:'off'});
+    var chips=el('div',{class:'opts'});
+    var err=el('div',{class:'err',role:'alert'});
+    var done=el('button',{class:'btn main grow',type:'button',text:'Bắt đầu'});
+    function paint(){
+      chips.replaceChildren.apply(chips,draft.people.map(function(n,i){
+        var x=el('button',{type:'button',class:'opt on','aria-label':'Xoá '+n,onclick:function(){draft.people.splice(i,1);paint()}},
+          (function(){var a=avatar({name:n,color:i%PALETTE.length},true);return a})(),n,el('span',{'aria-hidden':'true',text:'×'}));
+        return x;
+      }));
+      if(!draft.people.length)chips.replaceChildren(el('span',{class:'small muted',text:'Chưa có ai. Nhớ thêm cả bạn nữa nhé.'}));
+      done.textContent=draft.people.length<2?'Bắt đầu, thêm người sau':'Bắt đầu';
+    }
+    function add(){
+      var name=addEl.value.trim();
+      if(!name){err.textContent='Gõ tên trước đã.';return}
+      if(draft.people.some(function(n){return n.toLowerCase()===name.toLowerCase()})){err.textContent='Đã có người tên này, thêm chữ phân biệt nhé.';return}
+      if(draft.people.length>=40){err.textContent='Nhóm tối đa 40 người.';return}
+      draft.people.push(name);addEl.value='';err.textContent='';paint();addEl.focus();
+    }
+    addEl.addEventListener('input',function(){err.textContent=''});
+    addEl.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();if(addEl.value.trim())add();else if(draft.people.length)finish()}});
+    done.addEventListener('click',function(){
+      if(addEl.value.trim())add();
+      finish();
+    });
+    host.replaceChildren(dots(2),
+      el('h3',{class:'h2',text:'Ai đi cùng?'}),
+      el('p',{class:'muted',text:'Thêm tên từng người, kể cả bạn. Bấm vào tên để xoá.'}),
+      el('div',{class:'row'},addEl,el('button',{class:'btn',type:'button',text:'Thêm',onclick:add})),
+      err,chips,
+      el('div',{class:'row wrapx'},el('button',{class:'btn',type:'button',text:'Quay lại',onclick:stepTrip}),done));
+    paint();
+    if(!/Mobi|Android/i.test(navigator.userAgent))addEl.focus();
+  }
+  stepWelcome();
+}
+
 /* ---------- File .ntk ---------- */
 function slug(t){return String(t).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/gi,'d').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,30)||'chuyen-di'}
 function exportFile(){
@@ -1022,7 +1114,7 @@ function confirmImport(next){
   openModal('Nhập file chuyến đi',el('div',{class:'form'},
     el('div',{class:'card pad',style:'box-shadow:3px 3px 0 var(--sh)'},el('div',{class:'name',text:next.trip.name}),el('div',{class:'small muted num',text:next.members.length+' người · '+next.expenses.length+' khoản chi · '+fmt(total)})),
     el('p',{class:'muted',text:'Nhập sẽ thay toàn bộ dữ liệu đang có trên máy này.'+(hasData?' Nếu cần giữ lại, hãy xuất file sao lưu trước.':'')}),
-    el('div',{class:'row wrapx'},ok,el('button',{class:'btn',type:'button',text:'Huỷ',onclick:closeModal}))));
+    el('div',{class:'row wrapx'},ok,el('button',{class:'btn',type:'button',text:'Huỷ',onclick:function(){closeModal();if(firstVisit)openOnboarding()}}))));
 }
 function fileButtons(){
   return el('div',{class:'row wrapx'},
@@ -1067,7 +1159,7 @@ function render(){
 [].forEach.call(document.querySelectorAll('[data-tab]'),function(b){b.addEventListener('click',function(){go(b.getAttribute('data-tab'))})});
 document.getElementById('fab').addEventListener('click',function(){openExpenseForm()});
 document.getElementById('share-btn').addEventListener('click',openShare);
-window.addEventListener('hashchange',function(){closeModal();readHash();render();window.scrollTo(0,0)});
+window.addEventListener('hashchange',function(){if(!modalLocked)closeModal();readHash();render();window.scrollTo(0,0)});
 var fileInput=document.getElementById('import-file');
 fileInput.addEventListener('change',function(){
   var file=fileInput.files&&fileInput.files[0];
@@ -1085,6 +1177,7 @@ fileInput.addEventListener('change',function(){
   r.readAsText(file);
 });
 readHash();render();
+if(firstVisit)openOnboarding();
 })();
 </script>
 
