@@ -8,6 +8,7 @@
 <meta name="claude:search" content="Web app chia tiền cho nhóm đi du lịch bằng tiếng Việt. Thêm thành viên, ghi từng khoản chi, chọn ai trả và chia cho những ai, rồi xem số dư từng người và gợi ý ai chuyển cho ai ít lần nhất. Giao diện neo-brutalist hồng vàng kem, giống Splitwise.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800;900&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <style>
 /* Concept: mobile-first, bảng điều khiển neo-brutalist. Viền dày, bóng cứng, hồng + vàng trên nền kem. Thanh điều hướng dưới có nút "+" nổi. */
 :root{
@@ -124,6 +125,8 @@ textarea.inp{resize:vertical;min-height:90px;font-size:13px;font-family:ui-monos
 .sheet-head{flex:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:var(--b) solid var(--line)}
 .sheet-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px))}
 @media (min-width:640px){.overlay{align-items:center;padding:16px}.sheet{border-radius:22px;box-shadow:6px 6px 0 var(--sh)}}
+.qr-canvas{display:block;width:100%;height:auto;max-width:420px;margin:0 auto;border:var(--b) solid var(--line);border-radius:14px;background:#FFF1DC}
+.btn:disabled{opacity:.45;cursor:not-allowed}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(108px + env(safe-area-inset-bottom,0px));z-index:50;background:var(--ink);color:var(--bg);font-weight:700;padding:10px 16px;border-radius:12px;max-width:calc(100vw - 32px);text-align:center}
 .toast[hidden]{display:none}
 @media (prefers-reduced-motion:reduce){.btn,.fab{transition:none}}
@@ -254,7 +257,10 @@ function sanitize(o){
   for(i=0;i<Math.min(o.members.length,40);i++){
     var m=o.members[i]||{},id=str(m.id,40),name=str(m.name,24).trim();
     if(!okId(id)||!name||ids[id])continue;
-    ids[id]=1;members.push({id:id,name:name,color:(Number.isInteger(m.color)&&m.color>=0)?m.color%PALETTE.length:members.length%PALETTE.length});
+    ids[id]=1;
+    var mem={id:id,name:name,color:(Number.isInteger(m.color)&&m.color>=0)?m.color%PALETTE.length:members.length%PALETTE.length};
+    if(/^\d{6}$/.test(str(m.bank,6))&&/^\d{6,19}$/.test(str(m.acct,19))){mem.bank=m.bank;mem.acct=m.acct;mem.holder=str(m.holder,50).toUpperCase().replace(/[^A-Z0-9 ]/g,'')}
+    members.push(mem);
   }
   var expenses=[],list=Array.isArray(o.expenses)?o.expenses.slice(0,3000):[];
   list.forEach(function(e){
@@ -417,6 +423,7 @@ function viewHome(){
 function viewExpenses(){
   var root=el('div',{class:'stack-v'});
   root.append(el('div',{class:'row between'},el('h1',{class:'h1',style:'font-size:30px',text:'Các khoản chi'}),el('button',{class:'btn pink',type:'button',text:'+ Thêm',onclick:function(){openExpenseForm()}})));
+  if(state.expenses.length)root.append(el('div',{class:'row'},el('button',{class:'btn sm',type:'button',text:'Tải ảnh danh sách',onclick:function(){exportImage('list')}})));
   if(!state.expenses.length){
     root.append(el('div',{class:'card empty'},el('p',{class:'name',text:'Chưa có khoản chi nào'}),el('p',{class:'muted',text:'Bấm nút + để ghi khoản đầu tiên. Gõ 150 là 150.000 đ, gõ 1tr2 là 1.200.000 đ.'})));
     return root;
@@ -565,15 +572,21 @@ function viewSettle(){
       var b=el('button',{class:'btn sm yellow',type:'button',text:'Đã trả',onclick:function(){
         state.payments.push({id:uid(),from:t.from,to:t.to,amount:t.amount,date:todayISO()});commit();toast(nameOf(t.from)+' đã trả '+nameOf(t.to));
       }});
+      var q=el('button',{class:'btn sm',type:'button',text:'QR',title:'Tạo mã QR chuyển khoản','aria-label':'Tạo mã QR để '+from.name+' chuyển cho '+to.name,onclick:function(){
+        openQrTool({bin:to.bank,acct:to.acct,holder:to.holder,amount:t.amount,note:asciiNote(from.name+' tra '+to.name)});
+      }});
       list.append(el('div',{class:'transfer'},
         el('div',{class:'row',style:'gap:8px'},avatar(from,true),el('span',{class:'name',text:from.name}),el('span',{class:'arrow','aria-label':'trả cho',text:'→'}),avatar(to,true),el('span',{class:'name',text:to.name})),
-        el('div',{class:'grow'}),el('span',{class:'amt',text:fmt(t.amount)}),b));
+        el('div',{class:'grow'}),el('span',{class:'amt',text:fmt(t.amount)}),q,b));
     });
     root.append(list);
   }else{
     root.append(el('div',{class:'card empty'},el('p',{class:'name',text:'Hết nợ, hòa cả làng!'})));
   }
-  root.append(el('button',{class:'btn pink',type:'button',text:'Copy tin nhắn gửi nhóm chat',onclick:function(){copyText(settleText(c,tr),'Đã copy tin nhắn')}}));
+  root.append(el('div',{class:'row wrapx'},
+    el('button',{class:'btn pink',type:'button',text:'Copy tin nhắn gửi nhóm chat',onclick:function(){copyText(settleText(c,tr),'Đã copy tin nhắn')}}),
+    el('button',{class:'btn yellow',type:'button',text:'Tải ảnh chia tiền',onclick:function(){exportImage('settle')}}),
+    el('button',{class:'btn',type:'button',text:'Tạo mã QR',onclick:function(){openQrTool()}})));
   if(state.payments.length){
     root.append(el('h2',{class:'h2',text:'Đã trả xong'}));
     var h=el('div',{class:'card list'});
@@ -613,7 +626,8 @@ function viewSettings(){
         if(used){toast(m.name+' đang có trong các khoản chi nên chưa xoá được');render();return}
         state.members=state.members.filter(function(x){return x.id!==m.id});commit();toast('Đã xoá '+m.name);
       });
-      list.append(el('div',{class:'item'},avatar(m),el('span',{class:'grow name',text:m.name}),rm));
+      var bk=el('button',{class:'btn sm',type:'button',text:m.bank?'Sửa tài khoản':'Thêm tài khoản',onclick:function(){openBankForm(m)}});
+      list.append(el('div',{class:'item',style:'flex-wrap:wrap'},avatar(m),el('div',{class:'grow'},el('div',{class:'name',text:m.name}),el('div',{class:'small muted',text:m.bank?bankName(m.bank)+' · '+m.acct:'Chưa có tài khoản nhận tiền'})),bk,rm));
     });
     mem.append(list);
   }
@@ -635,6 +649,9 @@ function viewSettings(){
   /* dữ liệu */
   var reset=el('button',{class:'btn',type:'button',text:'Xoá hết, làm lại từ đầu'});
   arm(reset,'Bấm lần nữa để xoá hết',function(){state=emptyState();commit();toast('Đã xoá sạch');});
+  root.append(el('section',{class:'card pad form'},el('h2',{class:'h2',text:'Mã QR chuyển khoản'}),
+    el('p',{class:'muted',text:'Tạo mã VietQR để bạn bè quét bằng app ngân hàng. Lưu tài khoản cho từng thành viên ở trên thì mục Chia tiền sẽ tự điền sẵn.'}),
+    el('div',{class:'row'},el('button',{class:'btn yellow',type:'button',text:'Tạo mã QR',onclick:function(){openQrTool()}}))));
   root.append(el('section',{class:'card pad form'},el('h2',{class:'h2',text:'Dữ liệu'}),
     el('p',{class:'muted',text:'Mọi thứ lưu ngay trong trình duyệt của máy này, không cần tài khoản. Xuất file .ntk để sao lưu hoặc chuyển sang điện thoại khác, rồi nhập lại ở máy mới.'}),
     fileButtons(),
@@ -645,6 +662,306 @@ function viewSettings(){
 /* ---------- Chia sẻ mã ---------- */
 function encodeState(){return btoa(unescape(encodeURIComponent(JSON.stringify(state))))}
 function decodeCode(s){return JSON.parse(decodeURIComponent(escape(atob(s.replace(/\s+/g,'')))))}
+/* ---------- Ngân hàng, VietQR ---------- */
+var BANKS=[
+  ['970436','Vietcombank'],['970415','VietinBank'],['970418','BIDV'],['970405','Agribank'],['970407','Techcombank'],
+  ['970422','MB Bank'],['970416','ACB'],['970432','VPBank'],['970423','TPBank'],['970403','Sacombank'],
+  ['970437','HDBank'],['970441','VIB'],['970443','SHB'],['970426','MSB'],['970448','OCB'],
+  ['970440','SeABank'],['970449','LPBank'],['970431','Eximbank'],['970428','Nam A Bank'],['970433','VietBank'],
+  ['970409','Bac A Bank'],['970412','PVcomBank'],['970425','ABBANK'],['970438','BaoViet Bank'],['970454','Viet Capital Bank'],
+  ['970419','NCB'],['970452','Kienlongbank'],['970429','SCB'],['970406','Vikki Bank'],['970400','Saigonbank'],
+  ['970414','MBV'],['970430','PGBank'],['970408','GPBank'],['970446','Co-opBank'],['970434','Indovina Bank'],
+  ['970424','Shinhan Bank'],['970457','Woori Bank'],['970439','Public Bank'],['970442','Hong Leong Bank'],['970410','Standard Chartered'],
+  ['422589','CIMB Bank'],['458761','HSBC'],['546034','Cake by VPBank'],['546035','Ubank by VPBank'],['963388','Timo'],
+  ['971005','Viettel Money'],['971011','VNPT Money']
+];
+function bankName(bin){for(var i=0;i<BANKS.length;i++)if(BANKS[i][0]===bin)return BANKS[i][1];return 'Ngân hàng '+bin}
+function noDiac(t){return String(t).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D')}
+function asciiUp(t){return noDiac(t).toUpperCase().replace(/[^A-Z0-9 ]/g,'').replace(/\s+/g,' ').trim()}
+function asciiNote(t){return noDiac(t).replace(/[^A-Za-z0-9 ]/g,'').replace(/\s+/g,' ').trim().slice(0,25).trim()}
+function tlv(id,val){return id+pad2(val.length)+val}
+function crc16(t){var c=0xFFFF;for(var i=0;i<t.length;i++){c^=t.charCodeAt(i)<<8;for(var b=0;b<8;b++)c=(c&0x8000)?((c<<1)^0x1021):(c<<1);c&=0xFFFF}return c.toString(16).toUpperCase().padStart(4,'0')}
+function vietqrPayload(bin,acct,amount,note){
+  var acc=tlv('00','A000000727')+tlv('01',tlv('00',bin)+tlv('01',acct))+tlv('02','QRIBFTTA');
+  var p=tlv('00','01')+tlv('01',amount>0?'12':'11')+tlv('38',acc)+tlv('53','704')+(amount>0?tlv('54',String(amount)):'')+tlv('58','VN')+(note?tlv('62',tlv('08',note)):'');
+  p+='6304';return p+crc16(p);
+}
+function drawQr(ctx,text,x,y,size){
+  var q=qrcode(0,'M');q.addData(text);q.make();
+  var n=q.getModuleCount(),quiet=4,cells=n+quiet*2,cell=Math.max(1,Math.floor(size/cells)),side=cell*cells;
+  var ox=x+Math.floor((size-side)/2),oy=y+Math.floor((size-side)/2);
+  ctx.fillStyle='#fff';ctx.fillRect(ox,oy,side,side);ctx.fillStyle='#000';
+  for(var r=0;r<n;r++)for(var c=0;c<n;c++)if(q.isDark(r,c))ctx.fillRect(ox+(c+quiet)*cell,oy+(r+quiet)*cell,cell,cell);
+}
+
+/* ---------- Vẽ ảnh (canvas) ---------- */
+var CV={ink:'#0E0E0E',cream:'#FFF1DC',pink:'#FF5C8A',yellow:'#FFD23F',white:'#FFFFFF',muted:'#5E5547',good:'#0B7F4E',bad:'#CF1F4B'};
+var FONT='"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+function fnt(w,px){return w+' '+px+'px '+FONT}
+function loadFonts(){
+  var sample='ÀÁẠẢÃĂẮẰẲẴẶÂẤẦẨẪẬĐÊẾỀỂỄỆÔỐỒỔỖỘƠỚỜỞỠỢƯỨỪỬỮỰàáạảãăắằâấầđêếềôốồơớờưứừ';
+  try{if(document.fonts&&document.fonts.load)return Promise.all([document.fonts.load('900 40px "Be Vietnam Pro"',sample),document.fonts.load('700 30px "Be Vietnam Pro"',sample),document.fonts.load('800 24px "Be Vietnam Pro"',sample),document.fonts.load('500 24px "Be Vietnam Pro"',sample)]).catch(function(){})}catch(e){}
+  return Promise.resolve();
+}
+function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function box(ctx,x,y,w,h,fill,r,shadow,lw){
+  if(shadow){ctx.fillStyle=CV.ink;rr(ctx,x+shadow,y+shadow,w,h,r);ctx.fill()}
+  ctx.fillStyle=fill;rr(ctx,x,y,w,h,r);ctx.fill();ctx.lineWidth=lw||4;ctx.strokeStyle=CV.ink;ctx.stroke();
+}
+function fit(ctx,t,maxW){if(ctx.measureText(t).width<=maxW)return t;while(t.length>1&&ctx.measureText(t+'…').width>maxW)t=t.slice(0,-1);return t+'…'}
+function txt(ctx,t,x,y,font,color,align,maxW){
+  ctx.font=font;ctx.fillStyle=color;ctx.textAlign=align||'left';ctx.textBaseline='alphabetic';
+  ctx.fillText(maxW?fit(ctx,String(t),maxW):String(t),x,y);
+}
+function circleAvatar(ctx,m,cx,cy,r){
+  ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fillStyle=PALETTE[m.color%PALETTE.length];ctx.fill();ctx.lineWidth=4;ctx.strokeStyle=CV.ink;ctx.stroke();
+  txt(ctx,Array.from(m.name)[0].toUpperCase(),cx,cy+Math.round(r*0.36),fnt(900,Math.round(r*1.05)),CV.ink,'center');
+}
+function reportCanvas(kind){
+  return loadFonts().then(function(){
+    var W=1080,P=48,IW=W-2*P,c=compute(),items=[{k:'head'}];
+    if(kind==='list'){
+      var sorted=state.expenses.map(function(e,i){return {e:e,i:i}}).sort(function(a,b){return a.e.date<b.e.date?1:a.e.date>b.e.date?-1:b.i-a.i});
+      var LIMIT=13500,used=P+266+186+50+70+20,cur=null,grp=null,shown=0;
+      for(var i=0;i<sorted.length;i++){
+        var e=sorted[i].e,add=132+(e.date!==cur?92:0);
+        if(used+add>LIMIT)break;
+        if(e.date!==cur){cur=e.date;grp={k:'group',date:cur,rows:[]};items.push(grp)}
+        grp.rows.push(e);used+=add;shown++;
+      }
+      items.push({k:'sum'});
+      if(shown<sorted.length)items.push({k:'note',text:'… và '+(sorted.length-shown)+' khoản chi cũ hơn chưa hiện trong ảnh.'});
+    }else{
+      items.push({k:'label',text:'Số dư từng người'},{k:'mem'},{k:'label',text:'Ai trả ai'},{k:'tr',list:settle(c.net)});
+    }
+    items.push({k:'foot'});
+    function ih(it){
+      switch(it.k){
+        case 'head':return 266;
+        case 'group':return 56+it.rows.length*132+36;
+        case 'sum':return 186;
+        case 'note':return 50;
+        case 'label':return 56;
+        case 'mem':return state.members.length*120+36;
+        case 'tr':return Math.max(1,it.list.length)*110+36;
+        default:return 70;
+      }
+    }
+    var H=P+20;items.forEach(function(it){H+=ih(it)});
+    var cv=document.createElement('canvas');cv.width=W;cv.height=H;
+    var ctx=cv.getContext('2d');ctx.fillStyle=CV.cream;ctx.fillRect(0,0,W,H);
+    function line(y){ctx.fillStyle=CV.ink;ctx.fillRect(P+2,y-1,IW-4,3)}
+    var y=P;
+    items.forEach(function(it){
+      if(it.k==='head'){
+        box(ctx,P,y,IW,230,CV.pink,28,8);
+        txt(ctx,'chia tiền.',P+40,y+62,fnt(800,30),CV.ink);
+        txt(ctx,state.trip.name,P+40,y+138,fnt(900,64),CV.ink,'left',IW-80);
+        txt(ctx,'Tổng chi '+fmt(c.total)+' · '+state.expenses.length+' khoản · '+state.members.length+' người',P+40,y+196,fnt(700,28),CV.ink,'left',IW-80);
+      }else if(it.k==='group'){
+        txt(ctx,dayLabel(it.date).toUpperCase(),P+4,y+34,fnt(800,24),CV.muted);
+        var cy=y+56;box(ctx,P,cy,IW,it.rows.length*132,CV.white,22,6);
+        it.rows.forEach(function(e,i){
+          var top=cy+i*132;if(i>0)line(top);
+          var cat=catOf(e.cat);ctx.font=fnt(800,20);var cw=ctx.measureText(cat.name).width+28;
+          box(ctx,P+32,top+18,cw,34,cat.c,17,0,3);
+          txt(ctx,cat.name,P+32+cw/2,top+42,fnt(800,20),CV.ink,'center');
+          var amt=fmt(e.amount);ctx.font=fnt(900,36);var aw=ctx.measureText(amt).width;
+          txt(ctx,amt,W-P-32,top+60,fnt(900,36),CV.ink,'right');
+          var mw=IW-64-aw-24,cnt=Object.keys(e.shares).length;
+          txt(ctx,e.title,P+32,top+92,fnt(700,34),CV.ink,'left',mw);
+          txt(ctx,nameOf(e.payer)+' trả · '+(cnt===state.members.length?'cả nhóm':(e.mode==='custom'?'chia tự nhập':cnt+' người')),P+32,top+122,fnt(500,24),CV.muted,'left',mw);
+        });
+      }else if(it.k==='sum'){
+        box(ctx,P,y,IW,150,CV.yellow,22,6);
+        txt(ctx,'Tổng chi cả nhóm',P+32,y+54,fnt(700,28),CV.ink);
+        txt(ctx,fmt(c.total),P+32,y+118,fnt(900,56),CV.ink,'left',IW-64);
+        if(state.members.length)txt(ctx,'Mỗi người ~ '+fmt(c.total/state.members.length),W-P-32,y+54,fnt(700,26),CV.ink,'right');
+      }else if(it.k==='note'){
+        txt(ctx,it.text,P+4,y+30,fnt(600,24),CV.muted);
+      }else if(it.k==='label'){
+        txt(ctx,it.text,P+4,y+34,fnt(800,28),CV.ink);
+      }else if(it.k==='mem'){
+        box(ctx,P,y,IW,state.members.length*120,CV.white,22,6);
+        state.members.forEach(function(m,i){
+          var top=y+i*120;if(i>0)line(top);
+          circleAvatar(ctx,m,P+68,top+60,36);
+          txt(ctx,m.name,P+128,top+56,fnt(800,34),CV.ink,'left',430);
+          txt(ctx,'Đã chi '+fmt(c.paid[m.id])+' · Phần mình '+fmt(c.owed[m.id]),P+128,top+92,fnt(500,23),CV.muted,'left',500);
+          var v=c.net[m.id];
+          txt(ctx,v===0?'Hòa':fmtSigned(v),W-P-32,top+58,fnt(900,36),v>0?CV.good:v<0?CV.bad:CV.ink,'right');
+          txt(ctx,v>0?'Nhận lại':v<0?'Cần trả':'',W-P-32,top+92,fnt(600,22),CV.muted,'right');
+        });
+      }else if(it.k==='tr'){
+        box(ctx,P,y,IW,Math.max(1,it.list.length)*110,CV.white,22,6);
+        if(!it.list.length)txt(ctx,'Hòa cả làng, không ai nợ ai.',P+32,y+68,fnt(800,32),CV.ink);
+        it.list.forEach(function(t,i){
+          var top=y+i*110,from=memberById(t.from),to=memberById(t.to);
+          if(i>0)line(top);
+          circleAvatar(ctx,from,P+58,top+55,26);txt(ctx,from.name,P+98,top+67,fnt(800,30),CV.ink,'left',190);
+          txt(ctx,'→',P+400,top+68,fnt(900,36),CV.ink,'center');
+          circleAvatar(ctx,to,P+450,top+55,26);txt(ctx,to.name,P+490,top+67,fnt(800,30),CV.ink,'left',190);
+          txt(ctx,fmt(t.amount),W-P-32,top+68,fnt(900,36),CV.ink,'right');
+        });
+      }else{
+        txt(ctx,'Xuất từ Chia tiền · '+new Date().toLocaleDateString('vi-VN'),W/2,y+36,fnt(600,22),CV.muted,'center');
+      }
+      y+=ih(it);
+    });
+    return cv;
+  });
+}
+function saveBlob(name,blob){
+  if(window.claude&&typeof window.claude.use==='function'){
+    window.claude.use('downloads').then(function(d){
+      if(!d){toast('Khung xem trước này không cho tải file. Hãy mở bản chạy riêng của trang.');return}
+      return d.save({filename:name,data:blob}).then(function(){toast('Đã lưu '+name)},function(e){
+        if(e&&e.code==='declined')return;
+        toast(e&&e.code==='host_unavailable'?'Ứng dụng này không lưu được file, hãy mở trang bằng trình duyệt.':'Không tải được file trong khung xem trước.');
+      });
+    },function(){toast('Khung xem trước này không cho tải file.')});
+    return;
+  }
+  var url=URL.createObjectURL(blob),a=el('a',{href:url,download:name});
+  document.body.append(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url)},5000);
+  toast('Đang tải '+name);
+}
+function showImage(title,make,filename){
+  toast('Đang tạo ảnh…');
+  make().then(function(cv){
+    cv.className='qr-canvas';
+    var save=el('button',{class:'btn pink grow',type:'button',text:'Tải ảnh PNG',onclick:function(){
+      cv.toBlob(function(b){if(b)saveBlob(filename,b);else toast('Không tạo được ảnh')},'image/png');
+    }});
+    openModal(title,el('div',{class:'form'},cv,el('div',{class:'row wrapx'},save)));
+  }).catch(function(){toast('Không tạo được ảnh')});
+}
+function exportImage(kind){
+  var base=(kind==='list'?'khoan-chi-':'chia-tien-')+slug(state.trip.name)+'-'+todayISO().replace(/-/g,'')+'.png';
+  showImage(kind==='list'?'Ảnh các khoản chi':'Ảnh chia tiền',function(){return reportCanvas(kind)},base);
+}
+
+/* ---------- Tài khoản ngân hàng và mã QR ---------- */
+function bankPicker(initBin,onChange){
+  var sel=el('select',{id:'bank-sel',class:'inp'});
+  sel.append(el('option',{value:'',text:'Chọn ngân hàng'}));
+  BANKS.forEach(function(b){sel.append(el('option',{value:b[0],text:b[1]}))});
+  sel.append(el('option',{value:'__other',text:'Ngân hàng khác (nhập mã BIN)'}));
+  var other=el('input',{class:'inp',type:'text',inputmode:'numeric',maxlength:'6',placeholder:'Mã BIN 6 số của ngân hàng','aria-label':'Mã BIN ngân hàng',autocomplete:'off',style:'margin-top:8px'});
+  var wrap=el('div',null,other);wrap.hidden=true;
+  function value(){return sel.value==='__other'?other.value.replace(/\D/g,''):sel.value}
+  function set(bin){
+    var known=BANKS.some(function(b){return b[0]===bin});
+    if(!bin){sel.value='';other.value=''}else if(known){sel.value=bin;other.value=''}else{sel.value='__other';other.value=bin}
+    wrap.hidden=sel.value!=='__other';
+  }
+  sel.addEventListener('change',function(){wrap.hidden=sel.value!=='__other';if(onChange)onChange()});
+  other.addEventListener('input',function(){if(onChange)onChange()});
+  set(initBin||'');
+  return {node:el('div',null,el('label',{class:'lbl',for:'bank-sel',text:'NGÂN HÀNG'}),sel,wrap),value:value,set:set};
+}
+function openBankForm(m){
+  var bp=bankPicker(m.bank||'');
+  var acctEl=el('input',{id:'bf-acct',class:'inp',type:'text',inputmode:'numeric',maxlength:'19',placeholder:'Số tài khoản',autocomplete:'off'});acctEl.value=m.acct||'';
+  var holderEl=el('input',{id:'bf-holder',class:'inp',type:'text',maxlength:'50',placeholder:'VD: NGUYEN VAN A',autocomplete:'off'});holderEl.value=m.holder||'';
+  acctEl.addEventListener('input',function(){var v=acctEl.value.replace(/\D/g,'');if(v!==acctEl.value)acctEl.value=v});
+  holderEl.addEventListener('input',function(){var v=noDiac(holderEl.value).toUpperCase().replace(/[^A-Z0-9 ]/g,'');if(v!==holderEl.value)holderEl.value=v});
+  var err=el('div',{class:'err',role:'alert'});
+  var actions=el('div',{class:'row wrapx'},el('button',{class:'btn pink grow',type:'button',text:'Lưu tài khoản',onclick:function(){
+    var bin=bp.value(),acct=acctEl.value.replace(/\D/g,'');
+    if(!/^\d{6}$/.test(bin)){err.textContent='Chọn ngân hàng (hoặc nhập mã BIN 6 số).';return}
+    if(!/^\d{6,19}$/.test(acct)){err.textContent='Số tài khoản gồm 6 đến 19 chữ số.';return}
+    m.bank=bin;m.acct=acct;m.holder=asciiUp(holderEl.value);
+    closeModal();commit();toast('Đã lưu tài khoản của '+m.name);
+  }}));
+  if(m.bank)actions.append(el('button',{class:'btn',type:'button',text:'Xoá tài khoản',onclick:function(){delete m.bank;delete m.acct;delete m.holder;closeModal();commit();toast('Đã xoá tài khoản')}}));
+  openModal('Tài khoản của '+m.name,el('div',{class:'form'},
+    el('p',{class:'muted',text:'Dùng để tạo mã QR khi người khác cần chuyển tiền cho '+m.name+'. Thông tin lưu trên máy này và có trong file .ntk hoặc mã chia sẻ khi bạn xuất.'}),
+    bp.node,
+    el('div',null,el('label',{class:'lbl',for:'bf-acct',text:'SỐ TÀI KHOẢN'}),acctEl),
+    el('div',null,el('label',{class:'lbl',for:'bf-holder',text:'TÊN CHỦ TÀI KHOẢN (KHÔNG DẤU)'}),holderEl),
+    err,actions));
+}
+function drawQrPlaceholder(cv,msg){
+  cv.width=720;cv.height=300;var ctx=cv.getContext('2d');
+  ctx.fillStyle=CV.cream;ctx.fillRect(0,0,720,300);
+  box(ctx,36,36,648,228,CV.white,24,6);
+  txt(ctx,'Mã QR sẽ hiện ở đây',360,140,fnt(800,36),CV.ink,'center');
+  txt(ctx,msg||'',360,196,fnt(500,24),CV.muted,'center',580);
+}
+function drawQrCard(cv,info){
+  var W=720,H=1080;cv.width=W;cv.height=H;var ctx=cv.getContext('2d');
+  var payload=vietqrPayload(info.bin,info.acct,info.amount,info.note);
+  ctx.fillStyle=CV.cream;ctx.fillRect(0,0,W,H);
+  box(ctx,36,36,W-72,H-72,CV.white,28,8);
+  box(ctx,64,64,W-128,80,CV.pink,18,0);
+  txt(ctx,'Chuyển khoản qua VietQR',W/2,116,fnt(800,30),CV.ink,'center');
+  box(ctx,110,176,500,500,CV.white,18,8);
+  drawQr(ctx,payload,130,196,460);
+  txt(ctx,bankName(info.bin),W/2,735,fnt(700,30),CV.ink,'center',W-120);
+  txt(ctx,info.acct,W/2,805,fnt(900,54),CV.ink,'center',W-120);
+  if(info.holder)txt(ctx,info.holder,W/2,852,fnt(700,28),CV.muted,'center',W-120);
+  if(info.amount>0){
+    txt(ctx,'SỐ TIỀN',W/2,908,fnt(700,22),CV.muted,'center');
+    txt(ctx,fmt(info.amount),W/2,966,fnt(900,52),CV.ink,'center',W-120);
+  }else{
+    txt(ctx,'Người chuyển tự nhập số tiền',W/2,940,fnt(600,26),CV.muted,'center');
+  }
+  if(info.note)txt(ctx,'Nội dung: '+info.note,W/2,1014,fnt(600,26),CV.ink,'center',W-120);
+}
+function openQrTool(pre){
+  pre=pre||{};
+  var bp=bankPicker(pre.bin||'',function(){refresh()});
+  var acctEl=el('input',{id:'qr-acct',class:'inp',type:'text',inputmode:'numeric',maxlength:'19',placeholder:'Số tài khoản người nhận',autocomplete:'off'});acctEl.value=pre.acct||'';
+  var holderEl=el('input',{id:'qr-holder',class:'inp',type:'text',maxlength:'50',placeholder:'VD: NGUYEN VAN A',autocomplete:'off'});holderEl.value=pre.holder||'';
+  var amountEl=el('input',{id:'qr-amount',class:'inp',type:'text',placeholder:'VD: 150 là 150.000 đ',autocomplete:'off'});amountEl.value=pre.amount?toUnit(pre.amount):'';
+  var noteEl=el('input',{id:'qr-note',class:'inp',type:'text',maxlength:'60',placeholder:'VD: Lan tra tien Da Lat',autocomplete:'off'});noteEl.value=pre.note||'';
+  var amtHint=el('div',{class:'hint'}),noteHint=el('div',{class:'hint'}),status=el('div',{class:'hint',role:'status'});
+  var cv=el('canvas',{class:'qr-canvas'});
+  var saveBtn=el('button',{class:'btn pink grow',type:'button',text:'Tải ảnh QR'});
+  var copyBtn=el('button',{class:'btn',type:'button',text:'Copy số tài khoản'});
+  var cur=null;
+  function refresh(){
+    var bin=bp.value(),acct=acctEl.value.replace(/\D/g,''),raw=amountEl.value.trim(),amt=raw?parseMoney(raw):0,note=asciiNote(noteEl.value);
+    amtHint.textContent=!raw?'Bỏ trống thì người chuyển tự nhập số tiền. Đơn vị nghìn đồng: 150 là 150.000 đ':(amt>0?'= '+fmt(amt):'Chưa hiểu số tiền này');
+    noteHint.textContent=noteEl.value.trim()?'Sẽ ghi: '+(note||'(trống)')+' ('+note.length+'/25)':'Không dấu, tối đa 25 ký tự';
+    var msg='';
+    if(!/^\d{6}$/.test(bin))msg='Chọn ngân hàng nhận tiền.';
+    else if(!/^\d{6,19}$/.test(acct))msg='Nhập số tài khoản (6 đến 19 chữ số).';
+    else if(raw&&amt<=0)msg='Số tiền chưa hợp lệ.';
+    cur=null;
+    if(!msg){
+      try{cur={bin:bin,acct:acct,holder:asciiUp(holderEl.value),amount:amt,note:note};drawQrCard(cv,cur)}
+      catch(e){cur=null;msg='Không tạo được mã QR. Kiểm tra mạng rồi mở lại trang để tải thư viện QR.'}
+    }
+    if(!cur)drawQrPlaceholder(cv,msg);
+    status.textContent=msg||'Quét thử bằng app ngân hàng và kiểm tra tên người nhận trước khi gửi mã đi.';
+    saveBtn.disabled=!cur;copyBtn.disabled=!/^\d{6,19}$/.test(acct);
+  }
+  acctEl.addEventListener('input',function(){var v=acctEl.value.replace(/\D/g,'');if(v!==acctEl.value)acctEl.value=v;refresh()});
+  holderEl.addEventListener('input',function(){var v=noDiac(holderEl.value).toUpperCase().replace(/[^A-Z0-9 ]/g,'');if(v!==holderEl.value)holderEl.value=v;refresh()});
+  amountEl.addEventListener('input',refresh);noteEl.addEventListener('input',refresh);
+  saveBtn.addEventListener('click',function(){
+    if(!cur)return;var info=cur;
+    cv.toBlob(function(b){if(b)saveBlob('qr-'+slug(bankName(info.bin))+'-'+info.acct+'.png',b);else toast('Không tạo được ảnh')},'image/png');
+  });
+  copyBtn.addEventListener('click',function(){var a=acctEl.value.replace(/\D/g,'');if(a)copyText(a,'Đã copy số tài khoản')});
+  var withBank=state.members.filter(function(m){return m.bank});
+  var chips=withBank.length?el('div',null,el('div',{class:'lbl',text:'LẤY TỪ TÀI KHOẢN CỦA'}),el('div',{class:'opts'},withBank.map(function(m){
+    return el('button',{type:'button',class:'opt',onclick:function(){bp.set(m.bank);acctEl.value=m.acct;holderEl.value=m.holder||'';refresh()}},avatar(m,true),m.name);
+  }))):null;
+  openModal('Tạo mã QR chuyển khoản',el('div',{class:'form'},
+    chips,bp.node,
+    el('div',null,el('label',{class:'lbl',for:'qr-acct',text:'SỐ TÀI KHOẢN'}),acctEl),
+    el('div',null,el('label',{class:'lbl',for:'qr-holder',text:'TÊN CHỦ TÀI KHOẢN (HIỆN DƯỚI MÃ QR)'}),holderEl),
+    el('div',null,el('label',{class:'lbl',for:'qr-amount',text:'SỐ TIỀN (NGHÌN ĐỒNG, CÓ THỂ BỎ TRỐNG)'}),amountEl,amtHint),
+    el('div',null,el('label',{class:'lbl',for:'qr-note',text:'NỘI DUNG CHUYỂN KHOẢN'}),noteEl,noteHint),
+    cv,status,
+    el('div',{class:'row wrapx'},saveBtn,copyBtn)));
+  refresh();
+}
+
 /* ---------- File .ntk ---------- */
 function slug(t){return String(t).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/gi,'d').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,30)||'chuyen-di'}
 function exportFile(){
