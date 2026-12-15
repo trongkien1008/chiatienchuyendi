@@ -600,6 +600,40 @@ function viewSettle(){
 }
 
 /* ---------- Cài đặt ---------- */
+/* ---------- Xoá hết cần nhập mã xác nhận ---------- */
+function randomCode(){
+  try{var a=new Uint32Array(1);crypto.getRandomValues(a);return String(100000+a[0]%900000)}
+  catch(e){return String(100000+Math.floor(Math.random()*900000))}
+}
+function openResetConfirm(){
+  var code=randomCode();
+  var total=state.expenses.reduce(function(a,e){return a+e.amount},0);
+  var inp=el('input',{id:'reset-code',class:'inp',type:'text',inputmode:'numeric',maxlength:'6',autocomplete:'off',placeholder:'Nhập 6 số ở trên','aria-label':'Nhập mã xác nhận để xoá'});
+  var go=el('button',{class:'btn main grow',type:'button',text:'Xoá hết dữ liệu',disabled:true});
+  var err=el('div',{class:'err',role:'alert'});
+  function check(){
+    var v=inp.value.replace(/\D/g,'');if(v!==inp.value)inp.value=v;
+    go.disabled=v!==code;
+    err.textContent=v.length===6&&v!==code?'Chưa đúng mã, nhập lại nhé.':'';
+  }
+  inp.addEventListener('input',check);
+  function doReset(){
+    if(inp.value!==code){check();return}
+    state=emptyState();closeModal();commit();toast('Đã xoá sạch dữ liệu');
+  }
+  go.addEventListener('click',doReset);
+  inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();doReset()}});
+  var codeBox=el('div',{class:'card pad',style:'text-align:center;box-shadow:3px 3px 0 var(--sh);background:var(--yellow);color:var(--fix);border-color:var(--fix)','aria-label':'Mã xác nhận'},
+    el('div',{class:'small',style:'font-weight:700',text:'MÃ XÁC NHẬN'}),
+    el('div',{class:'num',style:'font-weight:900;font-size:40px;letter-spacing:.18em;padding-left:.18em',text:code}));
+  openModal('Xoá hết dữ liệu?',el('div',{class:'form'},
+    el('p',{text:'Chuyến "'+state.trip.name+'" gồm '+state.members.length+' người, '+state.expenses.length+' khoản chi'+(total>0?' ('+fmt(total)+')':'')+' sẽ bị xoá khỏi máy này và không khôi phục được. Cần giữ thì xuất file .ntk trước.'}),
+    codeBox,
+    el('div',null,el('label',{class:'lbl',for:'reset-code',text:'NHẬP ĐÚNG MÃ TRÊN ĐỂ XOÁ'}),inp),
+    err,
+    el('div',{class:'row wrapx'},go,el('button',{class:'btn',type:'button',text:'Huỷ',onclick:closeModal}))));
+}
+
 function viewSettings(){
   var root=el('div',{class:'stack-v'});
   root.append(el('h1',{class:'h1',style:'font-size:30px',text:'Cài đặt'}));
@@ -647,8 +681,7 @@ function viewSettings(){
   mem.append(el('div',{class:'row'},addEl,el('button',{class:'btn main',type:'button',text:'Thêm',onclick:addMember})),errEl);
   root.append(mem);
   /* dữ liệu */
-  var reset=el('button',{class:'btn',type:'button',text:'Xoá hết, làm lại từ đầu'});
-  arm(reset,'Bấm lần nữa để xoá hết',function(){state=emptyState();commit();toast('Đã xoá sạch');});
+  var reset=el('button',{class:'btn',type:'button',text:'Xoá hết, làm lại từ đầu',onclick:openResetConfirm});
   root.append(el('section',{class:'card pad form'},el('h2',{class:'h2',text:'Mã QR chuyển khoản'}),
     el('p',{class:'muted',text:'Tạo mã VietQR để bạn bè quét bằng app ngân hàng. Lưu tài khoản cho từng thành viên ở trên thì mục Chia tiền sẽ tự điền sẵn.'}),
     el('div',{class:'row'},el('button',{class:'btn yellow',type:'button',text:'Tạo mã QR',onclick:function(){openQrTool()}}))));
