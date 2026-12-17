@@ -848,7 +848,24 @@ function reportCanvas(kind){
     return cv;
   });
 }
+function isNativeApp(){try{return !!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())}catch(e){return false}}
 function saveBlob(name,blob){
+  if(isNativeApp()){
+    var P=window.Capacitor.Plugins||{};
+    if(!P.Filesystem||!P.Share){toast('Máy này chưa hỗ trợ lưu file');return}
+    var fr=new FileReader();
+    fr.onerror=function(){toast('Không đọc được dữ liệu để lưu')};
+    fr.onload=function(){
+      var b64=String(fr.result).split(',')[1]||'';
+      P.Filesystem.writeFile({path:name,data:b64,directory:'CACHE'}).then(function(r){
+        return P.Share.share({title:name,url:r.uri,dialogTitle:'Lưu hoặc gửi file'});
+      }).catch(function(e){
+        if(e&&/cancel/i.test(String(e.message||e)))return;
+        toast('Không lưu được file');
+      });
+    };
+    fr.readAsDataURL(blob);return;
+  }
   if(window.claude&&typeof window.claude.use==='function'){
     window.claude.use('downloads').then(function(d){
       if(!d){toast('Khung xem trước này không cho tải file. Hãy mở bản chạy riêng của trang.');return}
@@ -1090,7 +1107,7 @@ function openOnboarding(){
 /* ---------- File .ntk ---------- */
 function slug(t){return String(t).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/gi,'d').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,30)||'chuyen-di'}
 function exportFile(){
-  if(window.claude&&typeof window.claude.use==='function'){
+  if(!isNativeApp()&&window.claude&&typeof window.claude.use==='function'){
     openModal('Xuất file .ntk',el('div',{class:'form'},
       el('p',{text:'Khung xem trước trong Claude không cho tải file .ntk. Mở bản chạy riêng của trang (GitHub Pages hoặc file index.html trong trình duyệt) để xuất file.'}),
       el('p',{class:'muted',text:'Trong lúc này, dùng Mã chia sẻ để chuyển dữ liệu sang máy khác.'}),
@@ -1099,10 +1116,7 @@ function exportFile(){
   }
   var pack={app:'chia-tien',format:'ntk',version:1,exportedAt:new Date().toISOString(),data:Object.assign({},state,{sample:false})};
   var name='chia-tien-'+slug(state.trip.name)+'-'+todayISO().replace(/-/g,'')+'.ntk';
-  var url=URL.createObjectURL(new Blob([JSON.stringify(pack)],{type:'application/octet-stream'}));
-  var a=el('a',{href:url,download:name});document.body.append(a);a.click();a.remove();
-  setTimeout(function(){URL.revokeObjectURL(url)},5000);
-  toast('Đang tải file '+name);
+  saveBlob(name,new Blob([JSON.stringify(pack)],{type:'application/octet-stream'}));
 }
 function importFile(){document.getElementById('import-file').click()}
 function confirmImport(next){

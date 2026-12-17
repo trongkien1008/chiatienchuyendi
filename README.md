@@ -12,3 +12,21 @@ Web app một trang để nhóm đi du lịch ghi khoản chi và chia tiền sa
 - Chia sẻ giữa các máy bằng mã chuyến đi
 
 Không cần build: mở `index.html` trực tiếp hoặc bật GitHub Pages cho nhánh `main`.
+
+## Bản Android (APK)
+
+App được đóng gói bằng [Capacitor](https://capacitorjs.com). GitHub Actions tự build mỗi khi `index.html` thay đổi (hoặc chạy tay ở tab Actions, workflow "Build APK Android").
+
+- Tải file `chia-tien.apk` ở mục **Releases** (bản `apk-moi-nhat`), hoặc ở phần Artifacts của lần chạy workflow.
+- Cài trên Android: mở file, cho phép cài từ nguồn này. Đây là bản debug, chưa lên Google Play.
+- App chạy offline hoàn toàn. Xuất ảnh và file `.ntk` sẽ mở bảng chia sẻ của Android để lưu hoặc gửi.
+
+Build thủ công (cần JDK 17 và Android SDK):
+
+```bash
+npm install
+npm run build:www
+npx cap add android
+npx cap sync android
+cd android && ./gradlew assembleDebug
+```

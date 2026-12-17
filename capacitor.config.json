@@ -1,0 +1,7 @@
+{
+  "appId": "com.trongkien.chiatien",
+  "appName": "Chia tiền",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "backgroundColor": "#EAF5F5" }
+}
